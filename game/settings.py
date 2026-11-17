@@ -54,3 +54,65 @@ def _valid(key, v):
     if isinstance(d, list):
         return isinstance(v, list) and len(v) == 3 and all(type(x) is int and 0 <= x <= 255 for x in v)
     return type(v) is type(d)
+
+
+def load(file=None):
+    global path
+    path = file or os.path.join(os.environ.get('APPDATA', os.path.expanduser('~')), 'PoP_uP', 'settings.json')
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return
+    if isinstance(data, dict):
+        values.update({k: v for k, v in data.items() if k in DEFAULTS and _valid(k, v)})
+
+
+def save():
+    if path is None:
+        return
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(values, f, ensure_ascii=False, indent=1)
+    except OSError:
+        pass                    # 저장을 못 해도 게임은 계속한다
+
+
+def get(key):
+    return values[key]
+
+
+def set(key, v, store=True):
+    if key in LIMITS:
+        v = int(min(LIMITS[key][1], max(LIMITS[key][0], v)))
+    if values[key] == v:
+        return
+    values[key] = v
+    for fn in listeners:
+        fn(key)
+    if store:
+        save()
+
+
+def toggle(key):
+    set(key, not values[key])
+
+
+# ------------------------------------------------------------ 자주 쓰는 색
+def accent():
+    return tuple(values['accent'])
+
+
+def accent_light():
+    return tuple(int(c + (255 - c) * 0.45) for c in values['accent'])
+
+
+def shell_colors():
+    """작업 표시줄 · 시작 메뉴 · 알림 창의 (바탕, 글자, 흐린 글자)"""
+    a = 236 if values['transparency'] else 255
+    if values['accent_shell']:
+        return tuple(int(c * 0.45) for c in values['accent']) + (a,), (255, 255, 255), (205, 205, 205)
+    if values['dark_shell']:
+        return (31, 31, 31, a), (255, 255, 255), (170, 170, 170)
+    return (242, 242, 242, a), (0, 0, 0), (95, 95, 95)
