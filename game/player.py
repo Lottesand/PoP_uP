@@ -8,6 +8,8 @@
 #   나가려면 공격 모드에서 창 테두리를 안쪽에서 세 번 찔러 깬다.
 import math
 import gfx
+import settings
+import sound
 import sprites
 from config import *
 
@@ -240,11 +242,13 @@ class Pointer:
             self.jump_held = down
             if down and (self.ground is not None or self.ladder):
                 self.vy = JUMP_SPEED
+                sound.play('jump')
                 self.ground = None
                 self.ladder = None
             elif down and self.air_jumps > 0 and not self.dead:
                 self.air_jumps -= 1          # 2단 점프
                 self.vy = AIR_JUMP_SPEED
+                sound.play('jump')
                 self.dash_t = 0.0
             elif not down and self.vy > 0:
                 self.vy *= JUMP_CUT
@@ -590,6 +594,7 @@ class Pointer:
         if abs(self.dash_dir[0]) > 0.1:
             self.facing = 1 if self.dash_dir[0] > 0 else -1
         self.dash_t, self.dash_cd = time, DASH_COOLDOWN
+        sound.play('dash')
         if self.ground is None:
             self.air_dash = False
         self.ground = self.ladder = None
@@ -625,6 +630,7 @@ class Pointer:
         if not self.held or self.eat_cd > 0:
             return False
         self.held = None
+        sound.play('eat')
         self.heal(EAT_HEAL)
         self.eat_cd = EAT_COOLDOWN
         return True
@@ -636,6 +642,7 @@ class Pointer:
             return False
         self.hp = max(0, self.hp - damage)
         self.invincible = INVINCIBLE
+        sound.play('hurt')
         self.hurt_t = 0.5
         self.kb = KNOCKBACK if self.center()[0] >= from_x else -KNOCKBACK
         self.vy = 320
