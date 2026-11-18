@@ -110,3 +110,65 @@ def tick():
 
 
 # ------------------------------------------------------------ 좌표
+def fit(ww, wh):
+    """창 (ww, wh) 안에 16:9 그림이 놓이는 (x, y, w, h). 남는 곳은 검은 띠"""
+    k = min(ww / W, wh / H)
+    w, h = int(round(W * k)), int(round(H * k))
+    return (ww - w) // 2, (wh - h) // 2, w, h
+
+
+def window_size():
+    w, h = ctypes.c_int(), ctypes.c_int()
+    SDL_GetWindowSize(p2.window, ctypes.byref(w), ctypes.byref(h))
+    return w.value, h.value
+
+
+def map_point(x, y, ww, wh):
+    ox, oy, w, h = fit(ww, wh)
+    return (min(W - 1, max(0, int((x - ox) * W / max(1, w)))), min(H - 1, max(0, int((y - oy) * H / max(1, h)))))
+
+
+def to_game(x, y):
+    """창 안 마우스 좌표 → 게임 좌표 (둘 다 왼쪽 위 원점)"""
+    if target is None:
+        return x, y
+    return map_point(x, y, *window_size())
+
+
+# ------------------------------------------------------------ 그리기
+def begin():
+    if target is not None:
+        SDL_SetRenderTarget(p2.renderer, target)
+    clear_canvas()
+
+
+def overlay():
+    if settings.get('night_light'):
+        gfx.fill(0, 0, W, H, (255, 140, 20, int(settings.get('night_strength') * 0.9)))
+    if settings.get('brightness') < 100:
+        gfx.fill(0, 0, W, H, (0, 0, 0, int((100 - settings.get('brightness')) * 2)))
+
+
+def draw_fps():
+    global _fps_t, _fps_n, fps
+    now = time.time()
+    _fps_n += 1
+    if now - _fps_t >= 0.5:
+        fps = int(round(_fps_n / (now - _fps_t))) if _fps_t else 0
+        _fps_t, _fps_n = now, 0
+    if settings.get('show_fps'):
+        gfx.fill(W - 84, H - 30, 80, 26, (0, 0, 0, 170))
+        gfx.text('%d FPS' % fps, W - 44, H - 17, 13, (110, 255, 110), FONT_BOLD, align='center')
+
+
+def present():
+    draw_fps()
+    overlay()
+    if target is not None:
+        SDL_SetRenderTarget(p2.renderer, None)
+        SDL_SetRenderDrawColor(p2.renderer, 0, 0, 0, 255)
+        SDL_RenderClear(p2.renderer)
+        ow, oh = ctypes.c_int(), ctypes.c_int()
+        SDL_GetRendererOutputSize(p2.renderer, ctypes.byref(ow), ctypes.byref(oh))
+        SDL_RenderCopy(p2.renderer, target, None, SDL_Rect(*fit(ow.value, oh.value)))
+    update_canvas()

@@ -276,11 +276,19 @@ def image(name):
 _blurs = {}
 
 
+def forget_targets():
+    """창 크기가 바뀌면 렌더 타깃 내용이 사라질 수 있어서 흐린 그림을 다시 만들게 한다"""
+    for tex in _blurs.values():
+        SDL_DestroyTexture(tex)
+    _blurs.clear()
+
+
 def blurred(name, l, b, w, h):
     """이미지를 흐리게 그린다 (로그인 화면 배경). 작은 텍스처에 줄여 그렸다가 부드럽게 키운다."""
     tex = _blurs.get(name)
     if tex is None:
         src = image(name)
+        before = SDL_GetRenderTarget(p2.renderer)
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, b'1')       # 이 텍스처들만 부드럽게 늘린다
         tex = src.texture
         for tw, th in ((240, 135), (60, 34), (160, 90)):        # 줄이고 · 더 줄이고 · 조금 키워서 번지게
@@ -288,7 +296,7 @@ def blurred(name, l, b, w, h):
             SDL_SetRenderTarget(p2.renderer, dst)
             SDL_RenderCopy(p2.renderer, tex, None, None)
             tex = dst
-        SDL_SetRenderTarget(p2.renderer, None)
+        SDL_SetRenderTarget(p2.renderer, before)
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, b'0')
         _blurs[name] = tex
     SDL_RenderCopy(p2.renderer, tex, None, _sdl_rect(l, b, w, h))
