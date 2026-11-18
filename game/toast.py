@@ -1,5 +1,7 @@
 # 윈도우 10 알림(토스트): 작업 표시줄 위 오른쪽에 미끄러져 들어와 몇 초 뒤 사라진다. 튜토리얼 힌트에 쓴다.
 import gfx
+import settings
+import sound
 from config import *
 
 TOAST_W = 364
@@ -7,7 +9,10 @@ SHOW = 6.0
 SLIDE = 0.25
 MAX_SHOWN = 3
 
+HISTORY = 20
+
 toasts = []
+history = []                     # 알림 센터에 남는 알림 (오래된 것 → 새것)
 
 
 class Toast:
@@ -22,12 +27,20 @@ class Toast:
 
 
 def show(title, *lines, icon='explorer'):
-    toasts.append(Toast(title, lines, icon))
+    t = Toast(title, lines, icon)
+    history.append(t)
+    del history[:-HISTORY]
+    if not settings.get('notify') or settings.get('focus_assist'):
+        return                            # 알림을 껐거나 집중 지원이면 알림 센터에만 쌓인다
+    toasts.append(t)
+    if settings.get('notify_sound'):
+        sound.play('notify')
     del toasts[:-MAX_SHOWN]               # 너무 많이 쌓이면 오래된 것부터 지운다
 
 
 def clear():
     toasts.clear()
+    history.clear()
 
 
 def update(dt):
