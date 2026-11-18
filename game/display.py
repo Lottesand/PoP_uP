@@ -65,3 +65,48 @@ def apply():
         SDL_SetWindowPosition(p2.window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED)
     gfx.forget_targets()            # 창 크기가 바뀌면 렌더 타깃 그림이 지워질 수 있다
     make_target()
+
+
+def minimize():
+    """게임 창을 내리고 진짜 윈도우로 나간다"""
+    SDL_MinimizeWindow(p2.window)
+
+
+def change(key, value):
+    """해상도 · 전체 화면을 바꾸고 15초 안에 [변경한 설정 유지]를 누르지 않으면 되돌린다"""
+    global pending
+    if settings.get(key) == value:
+        return False
+    old = pending[:2] if pending else (list(settings.get('resolution')), settings.get('fullscreen'))
+    pending = old + (time.time() + KEEP_SECONDS,)
+    settings.set(key, value, store=False)
+    return True
+
+
+def keep():
+    global pending
+    pending = None
+    settings.save()
+
+
+def revert():
+    global pending
+    if pending is None:
+        return
+    res, full, _ = pending
+    pending = None
+    settings.set('resolution', list(res), store=False)
+    settings.set('fullscreen', full, store=False)
+    settings.save()
+
+
+def left():
+    return max(0, int(pending[2] - time.time() + 0.999)) if pending else 0
+
+
+def tick():
+    if pending is not None and time.time() >= pending[2]:
+        revert()
+
+
+# ------------------------------------------------------------ 좌표
