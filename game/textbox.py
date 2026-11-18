@@ -5,6 +5,7 @@ import time
 import pico2d.pico2d as p2
 from sdl2 import *
 
+import display
 import gfx
 from config import *
 
@@ -31,9 +32,10 @@ def get_events():
         if e.type in (SDL_KEYDOWN, SDL_KEYUP):
             ev.key, ev.repeat, ev.mod = e.key.keysym.sym, e.key.repeat, e.key.keysym.mod
         elif e.type == SDL_MOUSEMOTION:
-            ev.x, ev.y = e.motion.x, e.motion.y
+            ev.x, ev.y = display.to_game(e.motion.x, e.motion.y)
         elif e.type in (SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP):
-            ev.button, ev.x, ev.y = e.button.button, e.button.x, e.button.y
+            ev.button = e.button.button
+            ev.x, ev.y = display.to_game(e.button.x, e.button.y)
         elif e.type == SDL_MOUSEWHEEL:
             ev.x, ev.y = e.wheel.x, e.wheel.y
         elif e.type == SDL_TEXTINPUT:
