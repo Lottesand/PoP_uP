@@ -69,3 +69,50 @@ class Hot:
 
     def release(self):
         self.drag = None
+
+    # ---------------------------------------------------------------- 부품
+    def slider(self, l, cy, w, value, lo, hi, setter, fg=BLACK, line=(150, 150, 150)):
+        rect = (l - 6, cy - 14, w + 12, 28)
+        hot = self.zone(rect, setter, (l, w, lo, hi)) or (self.drag is not None and self.drag[1][0] == l)
+        x = l + w * (value - lo) / (hi - lo)
+        c = settings.accent()
+        gfx.fill(l, cy - 1, w, 2, line)
+        gfx.fill(l, cy - 1, x - l, 2, c)
+        gfx.round_rect(x - 4, cy - 12, 8, 24, 4, fg if hot else c)
+
+    def toggle(self, l, cy, on, fn, fg=BLACK):
+        """윈도우 10 스위치 (44x20) + 켬/끔"""
+        rect = (l, cy - 12, 100, 24)
+        hot = self.zone(rect, fn)
+        bg = settings.accent()
+        if on:
+            gfx.round_rect(l, cy - 10, 44, 20, 10, settings.accent_light() if hot else bg)
+            gfx.circle(l + 33, cy, 5, WHITE)
+        else:
+            gfx.round_rect(l, cy - 10, 44, 20, 10, fg)
+            inner = (235, 235, 235) if sum(fg) < 380 else (45, 45, 45)
+            gfx.round_rect(l + 2, cy - 8, 40, 16, 8, inner)
+            gfx.circle(l + 11, cy, 5, fg)
+        gfx.text('켬' if on else '끔', l + 56, cy, 14, fg)
+
+    def button(self, l, b, w, label, fn, dark=False, accent=False, h=32, enabled=True):
+        rect = (l, b, w, h)
+        hot = self.zone(rect, fn) if enabled else False
+        if accent:
+            bg, fg = settings.accent_light() if hot else settings.accent(), WHITE
+        else:
+            bg = (85, 85, 85) if dark else (204, 204, 204)
+            if hot:
+                gfx.frame(l - 2, b - 2, w + 4, h + 4, (130, 130, 130), 2)
+            fg = WHITE if dark else BLACK
+        gfx.fill(l, b, w, h, bg)
+        gfx.text(label, l + w / 2, b + h / 2, 14, fg if enabled else (140, 140, 140), align='center')
+
+    def radio(self, l, cy, label, on, fn, fg=BLACK, bg=WHITE):
+        hot = self.zone((l, cy - 14, 40 + gfx.text_width(label, 14), 28), fn)
+        c = settings.accent() if on else fg
+        gfx.circle(l + 10, cy, 10, c)
+        gfx.circle(l + 10, cy, 8, bg)
+        if on or hot:
+            gfx.circle(l + 10, cy, 5, fg if on else (160, 160, 160))
+        gfx.text(label, l + 30, cy, 14, fg)
