@@ -58,3 +58,39 @@ def resume():
 def wake():
     import login_mode
     game_framework.change_mode(login_mode)
+
+
+def handle_events():
+    for event in textbox.get_events():
+        if event.type == SDL_QUIT:
+            game_framework.quit()
+        elif kind == 'sleep' and t > 0.3 and event.type in (SDL_KEYDOWN, SDL_MOUSEBUTTONDOWN):
+            wake()
+            return
+
+
+def update():
+    global t
+    t += min(game_framework.frame_time, 1 / 30)
+    if kind == 'sleep' or t < DURATION[kind]:
+        return
+    if kind == 'signout':
+        wake()
+    else:
+        game_framework.quit(relaunch=kind == 'restart')
+
+
+def render():
+    if kind == 'sleep':
+        gfx.fill(0, 0, W, H, BLACK)
+        return
+    gfx.fill(0, 0, W, H, settings.accent())
+    tw = gfx.text_width(TEXT_OF[kind], 24, FONT_SEMILIGHT)
+    boot_mode.draw_spinner(W // 2 - tw // 2 - 50, H // 2, t)
+    gfx.text(TEXT_OF[kind], W // 2, H // 2, 24, WHITE, FONT_SEMILIGHT, align='center')
+
+
+def draw():
+    display.begin()
+    render()
+    display.present()
