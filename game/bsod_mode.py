@@ -4,6 +4,8 @@ from pico2d import *
 
 import game_framework
 import gfx
+import display
+import sound
 import boot_mode
 from config import *
 
@@ -16,6 +18,7 @@ _qr = []
 def init():
     global t, _qr
     t = 0.0
+    sound.play('bsod')
     rnd = random.Random(7)
     _qr = [(x, y) for x in range(21) for y in range(21) if rnd.random() < 0.45]
 
@@ -74,6 +77,6 @@ def render():
 
 
 def draw():
-    clear_canvas()
+    display.begin()
     render()
-    update_canvas()
+    display.present()

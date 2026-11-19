@@ -5,6 +5,7 @@ from pico2d import *
 
 import game_framework
 import gfx
+import display
 from config import *
 
 DURATION = 2.2
@@ -74,6 +75,6 @@ def render():
 
 
 def draw():
-    clear_canvas()
+    display.begin()
     render()
-    update_canvas()
+    display.present()
