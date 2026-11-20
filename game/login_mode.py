@@ -186,7 +186,10 @@ def draw_person(cx, cy, r, bg, fg):
 
 
 def draw_login():
-    gfx.blurred(wallpaper, 0, 0, W, H)
+    if settings.get('bg_kind') == 'color':
+        gfx.fill(0, 0, W, H, settings.get('bg_color'))
+    else:
+        gfx.blurred(wallpaper, 0, 0, W, H)
     gfx.fill(0, 0, W, H, (0, 0, 0, 70))
     ax, ay = avatar_center()
     draw_person(ax, ay, 96, (199, 199, 199), (255, 255, 255))
@@ -222,7 +225,7 @@ def draw_login():
 
 
 def draw_lock(offset):
-    gfx.image(wallpaper).draw_to_origin(0, int(offset), W, H)
+    desktop.draw_wallpaper(0, int(offset), W, H)
     gfx.fill(0, int(offset), W, H, (0, 0, 0, 40))
     now = time.localtime()
     clock = '%d:%02d' % (now.tm_hour, now.tm_min)

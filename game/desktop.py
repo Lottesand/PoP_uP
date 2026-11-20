@@ -3,6 +3,7 @@
 import os
 import gfx
 import fs
+import settings
 import shell
 from context_menu import Item, SEP
 from config import *
@@ -22,6 +23,14 @@ def wallpaper_name():
         if os.path.exists(os.path.join(ASSETS, name)):
             return name
     return WALLPAPERS[-1]
+
+
+def draw_wallpaper(l, b, w, h):
+    """설정한 바탕 화면 배경 (사진 또는 단색)"""
+    if settings.get('bg_kind') == 'color':
+        gfx.fill(l, b, w, h, settings.get('bg_color'))
+    else:
+        gfx.image(wallpaper_name()).draw_to_origin(int(l), int(b), int(w), int(h))
 
 
 def _touch(a, b):
@@ -209,7 +218,7 @@ class Desktop:
 
     # ---------------------------------------------------------------- 그리기
     def draw(self):
-        gfx.image(self.wallpaper).draw_to_origin(0, 0, W, H)
+        draw_wallpaper(0, 0, W, H)
         dragged = self.press[0] if self.dragging else None
         group = self.picked if dragged in self.picked else [dragged]
         for node in self.items():
