@@ -1,6 +1,7 @@
 # 윈도우 10 창 (OSWindow)과 창 관리자 (WindowManager)
 # 창 사각형은 (left, bottom, width, height). 제목 표시줄은 창의 맨 위 TITLE_H 높이.
 import gfx
+import settings
 import uiblocks
 from config import *
 
@@ -166,7 +167,7 @@ class OSWindow:
         gfx.pop_clip()
 
         if self.state == 'normal':
-            gfx.frame(l, b, w, h, BORDER_ACTIVE if active else BORDER_INACTIVE)
+            gfx.frame(l, b, w, h, settings.accent() if active else BORDER_INACTIVE)
         self.draw_cracks(l, b)
 
     def draw_cracks(self, l, b):
