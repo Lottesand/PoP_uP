@@ -7,7 +7,11 @@ from pico2d import *
 
 import game_framework
 import gfx
+import display
 import boot_mode
+import settings
+import sound
+import textbox
 import desktop
 from config import *
 
@@ -31,6 +35,7 @@ def init():
     state, t, power_open, press_y, drag_dy = 'lock', 0.0, False, None, 0.0
     wallpaper = desktop.wallpaper_name()
     gfx.set_cursor('arrow')
+    textbox.set_focus(None)
 
 
 def finish():
@@ -99,10 +104,8 @@ def click(mx, my):
         power_open = False
         for name, *r in power_items():
             if inside(mx, my, r):
-                if name == '시스템 종료':
-                    game_framework.quit()
-                elif name == '다시 시작':
-                    game_framework.change_mode(boot_mode)
+                import power_mode
+                power_mode.start({'절전': 'sleep', '시스템 종료': 'shutdown', '다시 시작': 'restart'}[name])
                 return
         return
     for name, *r in corner_buttons():
