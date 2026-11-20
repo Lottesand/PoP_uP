@@ -91,6 +91,7 @@ def unlock():
 def login():
     if state == 'login':
         go('welcome')
+        sound.play('startup')
 
 
 def click(mx, my):
@@ -122,7 +123,7 @@ def click(mx, my):
 
 def handle_events():
     global mouse, press_y, drag_dy, power_open
-    for event in get_events():
+    for event in textbox.get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif event.type == SDL_KEYDOWN:
@@ -157,8 +158,11 @@ def update():
     if state == 'slide' and t >= SLIDE:
         go('login')
     elif state == 'welcome' and t >= WELCOME:
-        import play_mode
-        game_framework.change_mode(play_mode)
+        if len(game_framework.stack) > 1:
+            game_framework.pop_mode()       # 잠금 · 절전에서 돌아왔다: 멈춰 둔 게임으로
+        else:
+            import play_mode
+            game_framework.change_mode(play_mode)
 
 
 # ------------------------------------------------------------ 그리기
@@ -246,6 +250,6 @@ def render():
 
 
 def draw():
-    clear_canvas()
+    display.begin()
     render()
-    update_canvas()
+    display.present()
