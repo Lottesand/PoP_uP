@@ -69,7 +69,10 @@ gf.stack = [lm]; lm.init(); lm.go('login')
 lm.power_open = True
 it = next(i for i in lm.power_items() if i[0] == '다시 시작')
 lm.click(it[1] + 5, it[2] + 5)
-check('다시 시작 goes back to the boot screen', gf.stack[-1] is boot_mode)
+import power_mode
+check('다시 시작 shows the restarting screen', gf.stack[-1] is power_mode and power_mode.kind == 'restart')
+step(130)
+check('then the game quits and is launched again', gf.relaunch)
 close_canvas()
 print('%d/%d passed' % (sum(ok), len(ok)))
 sys.exit(0 if all(ok) else 1)
