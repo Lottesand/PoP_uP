@@ -233,6 +233,22 @@ def exe():
     return img
 
 
+def settings():
+    # 설정: 강조색 네모 안의 흰 톱니바퀴
+    img, d = canvas()
+    d.rounded_rectangle((16, 16, 240, 240), 20, fill=(0, 120, 215))
+    for i in range(8):
+        a = math.pi * i / 4
+        x, y, nx, ny = 128 + 66 * math.cos(a), 128 + 66 * math.sin(a), -math.sin(a), math.cos(a)
+        ux, uy = math.cos(a), math.sin(a)
+        d.polygon([(x + nx * 18 - ux * 18, y + ny * 18 - uy * 18), (x + nx * 13 + ux * 20, y + ny * 13 + uy * 20),
+                   (x - nx * 13 + ux * 20, y - ny * 13 + uy * 20), (x - nx * 18 - ux * 18, y - ny * 18 - uy * 18)],
+                  fill=(255, 255, 255))
+    d.ellipse((128 - 64, 128 - 64, 128 + 64, 128 + 64), fill=(255, 255, 255))
+    d.ellipse((128 - 30, 128 - 30, 128 + 30, 128 + 30), fill=(0, 120, 215))
+    return img
+
+
 def breaker_on():
     return breaker(True)
 
@@ -247,6 +263,7 @@ ICONS = {
     'notepad': notepad, 'paint': paint, 'vscode': vscode, 'kakao': kakao, 'terminal': terminal,
     'usb': usb, 'text_file': text_file, 'image_file': image_file, 'drive': drive, 'lock': lock,
     'windows_logo': windows_logo, 'breaker_on': breaker_on, 'breaker_off': breaker_off, 'exe': exe,
+    'settings': settings,
 }
 
 
