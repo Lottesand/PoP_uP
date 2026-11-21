@@ -245,3 +245,69 @@ class Settings(App):
             gfx.text(v, self.x + 170, self.y, 13, self.dim)
             self.y -= 24
         self.y -= 10
+
+    # ---------------------------------------------------------------- 시스템
+    def page_display(self):
+        self.head('밝기 및 색')
+        self.slide('기본 제공 디스플레이의 밝기 변경', 'brightness', 20)
+        self.switch('야간 모드', 'night_light')
+        if settings.get('night_light'):
+            self.slide('야간 모드 강도', 'night_strength')
+        self.head('배율 및 레이아웃')
+        cur = tuple(settings.get('resolution'))
+        self.combo('디스플레이 해상도', cur, [(r, res_label(r)) for r in display.available()],
+                   lambda r: shell.change_display('resolution', list(r)), 'resolution')
+        self.para('게임 창의 크기가 고른 해상도로 바뀝니다.')
+        self.switch('전체 화면', 'fullscreen',
+                    lambda: shell.change_display('fullscreen', not settings.get('fullscreen')))
+
+    def page_sound(self):
+        self.head('출력')
+        self.slide('마스터 볼륨', 'volume', setter=sound.set_volume)
+        self.switch('음 소거', 'mute')
+        self.head('앱 볼륨')
+        self.slide('시스템 소리', 'vol_system')
+        self.slide('PoP_uP (게임 효과음)', 'vol_game')
+        self.button('테스트', lambda: sound.play('notify'))
+
+    def page_notify(self):
+        self.head('알림')
+        self.switch('앱 및 다른 보낸 사람의 알림 받기', 'notify')
+        self.switch('알림에 소리 재생 허용', 'notify_sound')
+        self.button('알림 시험', lambda: toast.show('알림 시험', '알림이 이렇게 보입니다.', icon='settings'))
+
+    def page_focus(self):
+        self.para('게임에 집중할 수 있도록 알림을 화면에 띄우지 않고 알림 센터로 바로 보냅니다.')
+        self.switch('집중 지원', 'focus_assist')
+
+    def page_power(self):
+        self.combo('다음 시간이 경과하면 PC를 절전 상태로 전환', settings.get('screen_off'),
+                   [(0, '안 함'), (1, '1분'), (3, '3분'), (5, '5분'), (10, '10분'), (30, '30분')],
+                   lambda v: settings.set('screen_off', v), 'screen_off')
+        self.para('절전 중에는 게임이 멈춥니다. 아무 키나 누르면 잠금 화면이 나옵니다.')
+        import power_mode
+        self.button('지금 절전', lambda: power_mode.start('sleep'))
+
+    def page_storage(self):
+        def count(node):
+            return 1 + sum(count(c) for c in node.children)
+        self.head('로컬 디스크 (C:)')
+        groups = [('문서', fs.DOCUMENTS), ('바탕 화면', fs.DESKTOP_FOLDER), ('사진', fs.PICTURES),
+                  ('다운로드', fs.DOWNLOADS), ('휴지통', fs.TRASH)]
+        total = max(1, max(count(n) - 1 for name, n in groups))
+        for name, node in groups:
+            n = count(node) - 1
+            gfx.text(name, self.x, self.y, 14, self.fg)
+            gfx.text('항목 %d개' % n, self.x + min(400, self.w), self.y, 13, self.dim, align='right')
+            self.y -= 20
+            gfx.fill(self.x, self.y - 4, min(400, self.w), 8, self.side)
+            gfx.fill(self.x, self.y - 4, min(400, self.w) * n / total, 8, settings.accent())
+            self.y -= 32
+
+    def page_about(self):
+        self.head('장치 사양')
+        self.rows([('장치 이름', 'POP-UP-PC'), ('프로세서', 'Pointer(TM) i7 CPU'), ('설치된 RAM', '16.0GB'),
+                   ('시스템 종류', '64비트 운영 체제, x64 기반 프로세서'),
+                   ('게임 화면', '%d × %d (표시: %d × %d)' % ((W, H) + display.window_size()))])
+        self.head('Windows 사양')
+        self.rows([('에디션', 'Windows 10 Pro'), ('버전', '22H2'), ('OS 빌드', '19045.5247')])
