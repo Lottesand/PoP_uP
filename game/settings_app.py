@@ -340,3 +340,41 @@ class Settings(App):
         self.y -= 80
         self.para('인터넷에 연결되어 있습니다.' if online else '인터넷에 연결되어 있지 않습니다.', False)
         self.para('' if online else '인터넷 차단기가 연결을 막고 있습니다. 문서 폴더 어딘가에 있는 차단기를 찾아야 합니다.')
+
+    # ---------------------------------------------------------------- 개인 설정
+    def page_background(self):
+        pw = min(320, self.w)
+        ph = pw * 9 / 16
+        from desktop import draw_wallpaper
+        draw_wallpaper(self.x, self.y - ph, pw, ph)
+        self.y -= ph + 30
+        self.combo('배경', settings.get('bg_kind'), [('picture', '사진'), ('color', '단색')],
+                   lambda v: settings.set('bg_kind', v), 'bg')
+        if settings.get('bg_kind') == 'color':
+            gfx.text('배경색 선택', self.x, self.y, 14, self.fg)
+            self.y -= 24
+            self.swatches('bg_color', settings.ACCENTS + [(0, 0, 0), (45, 125, 154), (135, 100, 184), (122, 117, 116)])
+
+    def page_colors(self):
+        self.radios('기본 Windows 모드 선택 (작업 표시줄 · 시작)', 'dark_shell', [(False, '밝게'), (True, '어둡게')])
+        self.radios('기본 앱 모드 선택 (설정)', 'dark_app', [(False, '밝게'), (True, '어둡게')])
+        self.switch('투명 효과', 'transparency')
+        self.head('테마 컬러 선택')
+        self.swatches('accent', settings.ACCENTS)
+        self.switch('시작, 작업 표시줄 및 알림 센터에 테마 컬러 표시', 'accent_shell')
+
+    def page_lockscreen(self):
+        self.para('잠금 화면과 로그인 화면에는 바탕 화면과 같은 배경이 나옵니다.')
+        import power_mode
+        self.button('잠금 화면 보기', power_mode.lock)
+
+    def page_start(self):
+        self.switch('시작 메뉴에서 앱 목록 표시', 'start_apps')
+        self.switch('시작 메뉴에 타일 표시', 'start_tiles')
+
+    def page_taskbar(self):
+        self.combo('검색', settings.get('search_mode'),
+                   [('hidden', '숨김'), ('icon', '검색 아이콘 표시'), ('box', '검색 상자 표시')],
+                   lambda v: settings.set('search_mode', v), 'search')
+        self.switch('작업 보기 단추 표시', 'taskview_button')
+        self.switch('시계에 초 표시', 'clock_seconds')
