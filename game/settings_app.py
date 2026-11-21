@@ -311,3 +311,32 @@ class Settings(App):
                    ('게임 화면', '%d × %d (표시: %d × %d)' % ((W, H) + display.window_size()))])
         self.head('Windows 사양')
         self.rows([('에디션', 'Windows 10 Pro'), ('버전', '22H2'), ('OS 빌드', '19045.5247')])
+
+    # ---------------------------------------------------------------- 장치 · 네트워크
+    def page_devices(self):
+        self.head('마우스, 키보드 및 펜')
+        self.rows([('마우스', '연결됨'), ('키보드', '연결됨'), ('USB 드라이브 (E:)', '사용 중')])
+
+    def page_mouse(self):
+        self.para('Shift OFF: 창 · 아이콘 · 메뉴를 다루는 보통 마우스', False)
+        self.para('Shift ON: 좌클릭 공격 / 집기, 우클릭 던지기 / 대쉬', False)
+        self.slide('조준선 크기', 'crosshair', 50, 250, unit='%')
+
+    def page_keyboard(self):
+        self.head('포인터 조작')
+        self.rows([('A / D', '이동'), ('W / S', '스크롤바 오르내리기'), ('Space', '점프 (공중에서 한 번 더)'),
+                   ('Shift', '공격 모드 전환'), ('E', '무기 버리기'), ('Q', '먹어서 HP 회복')])
+        self.head('Windows 단축키')
+        self.rows([('Win', '시작 메뉴'), ('Win + I', '설정'), ('Win + E', '파일 탐색기'), ('Win + D', '바탕 화면 보기'),
+                   ('Win + A', '알림 센터'), ('Win + S', '검색'), ('Win + Tab', '작업 보기'), ('Alt + Tab', '창 전환')])
+
+    def page_net(self):
+        online = APPS['browser'].online
+        self.head('네트워크 상태')
+        gfx.symbol(g(0xE7F4), self.x + 30, self.y - 20, 40, self.fg)
+        gfx.symbol(g(0xE73E if online else 0xE711), self.x + 110, self.y - 20, 20,
+                   settings.accent() if online else CLOSE_RED)
+        gfx.symbol(g(0xE774), self.x + 190, self.y - 20, 40, self.fg)
+        self.y -= 80
+        self.para('인터넷에 연결되어 있습니다.' if online else '인터넷에 연결되어 있지 않습니다.', False)
+        self.para('' if online else '인터넷 차단기가 연결을 막고 있습니다. 문서 폴더 어딘가에 있는 차단기를 찾아야 합니다.')
