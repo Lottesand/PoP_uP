@@ -378,3 +378,54 @@ class Settings(App):
                    lambda v: settings.set('search_mode', v), 'search')
         self.switch('작업 보기 단추 표시', 'taskview_button')
         self.switch('시계에 초 표시', 'clock_seconds')
+
+    # ---------------------------------------------------------------- 앱 · 계정 · 시간
+    def page_appsfeat(self):
+        from start_menu import LIST
+        for key, name, icon in LIST:
+            if not name:
+                continue
+            rect = (self.x, self.y - 24, min(480, self.w), 48)
+            if self.hot.zone(rect, lambda k=key: shell.open_key(k)):
+                gfx.fill(*rect, self.fg + (18,))
+            gfx.icon(icon, 32, self.x + 8, self.y - 16)
+            gfx.text(name, self.x + 54, self.y, 14, self.fg)
+            uiblocks.add('app:' + key, *rect)
+            self.y -= 52
+
+    def page_account(self):
+        from login_mode import draw_person, USER
+        draw_person(int(self.x + 60), int(self.y - 50), 56, (199, 199, 199), WHITE)
+        gfx.text(USER, self.x + 140, self.y - 36, 22, self.fg, FONT_SEMILIGHT)
+        gfx.text('로컬 계정 · 관리자', self.x + 140, self.y - 64, 13, self.dim)
+        self.y -= 140
+        import power_mode
+        self.button('잠금', power_mode.lock)
+        self.button('로그아웃', lambda: power_mode.start('signout'))
+
+    def page_time(self):
+        from flyouts import clock_text
+        t = time.localtime()
+        self.head('현재 날짜 및 시간')
+        gfx.text('%d년 %d월 %d일, %s' % (t.tm_year, t.tm_mon, t.tm_mday, clock_text(t)), self.x, self.y, 20, self.fg,
+                 FONT_SEMILIGHT)
+        self.y -= 46
+        self.switch('24시간제 사용', 'clock24')
+        self.switch('시계에 초 표시', 'clock_seconds')
+
+    def page_language(self):
+        self.rows([('Windows 표시 언어', '한국어'), ('기본 설정 언어', '한국어 (Microsoft 입력기)')])
+
+    # ---------------------------------------------------------------- 게임 · 접근성
+    def page_game(self):
+        self.switch('FPS 표시', 'show_fps')
+        self.switch('전체 화면', 'fullscreen',
+                    lambda: shell.change_display('fullscreen', not settings.get('fullscreen')))
+        self.page_motion()
+
+    def page_motion(self):
+        self.switch('화면 흔들림', 'shake')
+        self.switch('때릴 때 잠깐 멈추는 효과', 'hitstop')
+
+    def page_crosshair(self):
+        self.slide('조준선 크기', 'crosshair', 50, 250, unit='%')
