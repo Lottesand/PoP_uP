@@ -162,3 +162,86 @@ class Settings(App):
             gfx.fill(*self.scrollbar, self.side)
             bar = max(30, h * h / self.content_h)
             gfx.fill(l + w - 13, top - bar - (h - bar) * self.scroll / (self.content_h - h), 9, bar, (150, 150, 150))
+
+    # ---------------------------------------------------------------- 줄 부품 (self.y를 내려가며 그린다)
+    def head(self, s):
+        self.y -= 14
+        gfx.text(s, self.x, self.y, 19, self.fg, FONT_SEMILIGHT)
+        self.y -= 34
+
+    def para(self, s, dim=True):
+        for ln in gfx.wrap(s, self.w, 13, max_lines=4):
+            gfx.text(ln, self.x, self.y, 13, self.dim if dim else self.fg)
+            self.y -= 22
+        self.y -= 6
+
+    def switch(self, label, key, fn=None):
+        gfx.text(label, self.x, self.y, 14, self.fg)
+        self.y -= 28
+        uiblocks.add('switch:' + key, self.x, self.y - 13, 90, 26)
+        self.hot.toggle(self.x, self.y, settings.get(key), fn or (lambda: settings.toggle(key)), self.fg)
+        self.y -= 38
+
+    def slide(self, label, key, lo=0, hi=100, setter=None, unit=''):
+        gfx.text(label, self.x, self.y, 14, self.fg)
+        self.y -= 30
+        sw = min(320, self.w - 70)
+        self.hot.slider(self.x, self.y, sw, settings.get(key), lo, hi, setter or (lambda v: settings.set(key, v)),
+                        self.fg, self.dim)
+        gfx.text('%d%s' % (settings.get(key), unit), self.x + sw + 20, self.y, 16, self.fg)
+        self.y -= 40
+
+    def combo(self, label, value, options, pick, key):
+        """options: [(값, 이름)]. 누르면 목록(메뉴)이 펼쳐진다"""
+        gfx.text(label, self.x, self.y, 14, self.fg)
+        self.y -= 34
+        cw = min(320, self.w)
+        rect = (self.x, self.y - 16, cw, 32)
+        name = next((n for v, n in options if v == value), str(value))
+
+        def openlist():
+            shell.show_menu([Item(n, lambda v=v: pick(v), bold=v == value) for v, n in options],
+                            rect[0], rect[1])
+
+        hot = self.hot.zone(rect, openlist)
+        gfx.fill(*rect, self.bg)
+        gfx.frame(*rect, self.fg if hot else self.dim, 2)
+        gfx.text(name, self.x + 10, self.y, 14, self.fg)
+        gfx.symbol(g(0xE70D), self.x + cw - 18, self.y, 11, self.fg)
+        uiblocks.add('combo:' + key, *rect)
+        self.y -= 44
+
+    def radios(self, label, key, options):
+        gfx.text(label, self.x, self.y, 14, self.fg)
+        self.y -= 32
+        for v, name in options:
+            self.hot.radio(self.x, self.y, name, settings.get(key) == v, lambda v=v: settings.set(key, v),
+                           self.fg, self.bg)
+            self.y -= 34
+        self.y -= 4
+
+    def button(self, label, fn, accent=False, w=None):
+        bw = w or max(120, gfx.text_width(label, 14) + 36)
+        self.hot.button(self.x, self.y - 20, bw, label, fn, self.dark, accent)
+        uiblocks.add('button:' + label, self.x, self.y - 20, bw, 32)
+        self.y -= 50
+
+    def swatches(self, key, colors):
+        size, per = 44, max(4, int(min(self.w, 400) // 48))
+        for i, c in enumerate(colors):
+            x, y = self.x + (i % per) * 48, self.y - 36 - (i // per) * 48
+            rect = (x, y, size, size)
+            if self.hot.zone(rect, lambda c=c: settings.set(key, list(c))):
+                gfx.frame(x - 2, y - 2, size + 4, size + 4, self.dim, 2)
+            gfx.fill(*rect, c)
+            if tuple(settings.get(key)) == c:
+                gfx.frame(*rect, self.fg, 2)
+                gfx.symbol(g(0xE73E), x + size / 2, y + size / 2, 14, WHITE)
+        self.y -= ((len(colors) - 1) // per + 1) * 48 + 14
+
+    def rows(self, pairs):
+        for k, v in pairs:
+            gfx.text(k, self.x, self.y, 13, self.fg)
+            gfx.text(v, self.x + 170, self.y, 13, self.dim)
+            self.y -= 24
+        self.y -= 10
