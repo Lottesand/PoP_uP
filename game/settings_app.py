@@ -56,3 +56,42 @@ def first_page(cat):
 
 def res_label(r):
     return '%d × %d%s' % (r[0], r[1], ' (권장)' if tuple(r) == (W, H) else '')
+
+
+class Settings(App):
+    group = key = 'settings'
+    title, icon = '설정', 'settings'
+    size = (1100, 720)
+    min_size = (760, 460)
+
+    def __init__(self):
+        self.page = None               # None = 홈
+        self.hot = Hot()
+        self.scroll, self.content_h, self.view_h = 0, 0, 0
+        self.checking = 0.0            # 업데이트 확인을 누른 시각
+        self.scrollbar = (0, 0, 0, 0)
+
+    # ---------------------------------------------------------------- 입력
+    def go(self, page):
+        self.page = page if page in PAGES else None
+        self.scroll = 0
+
+    def mouse_down(self, mx, my, now):
+        self.hot.press(mx, my)
+
+    def mouse_move(self, mx, my):
+        self.hot.move(mx, my)
+
+    def mouse_drag(self, mx, my):
+        self.hot.move(mx, my)
+
+    def mouse_up(self, mx, my):
+        if self.hot.drag and self.page == 'sound':
+            sound.play('ding')
+        self.hot.release()
+
+    def wheel(self, dy):
+        self.scroll = max(0, min(max(0, self.content_h - self.view_h), self.scroll - dy * 60))
+
+    def ladders(self):
+        return [self.scrollbar] if self.page and self.content_h > self.view_h else []
