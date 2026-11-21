@@ -429,3 +429,82 @@ class Settings(App):
 
     def page_crosshair(self):
         self.slide('조준선 크기', 'crosshair', 50, 250, unit='%')
+
+    # ---------------------------------------------------------------- 업데이트 · 복구
+    def page_update(self):
+        busy = self.checking and time.time() - self.checking < 2.0
+        gfx.symbol(g(0xE895 if busy else 0xE73E), self.x + 24, self.y - 14, 30, settings.accent())
+        gfx.text('업데이트 확인 중...' if busy else '최신 상태입니다.', self.x + 64, self.y - 14, 20, self.fg, FONT_SEMILIGHT)
+        self.y -= 70
+        self.button('업데이트 확인', self.check)
+
+    def check(self):
+        self.checking = time.time()
+
+    def page_security(self):
+        self.head('보호 영역')
+        self.rows([('바이러스 및 위협 방지', '버그가 발견되었습니다'), ('방화벽 및 네트워크 보호', '조치 필요 없음'),
+                   ('장치 보안', '조치 필요 없음')])
+
+    def page_recovery(self):
+        self.head('이 PC 초기화')
+        self.para('모든 설정을 처음 상태로 되돌리고 게임을 다시 시작합니다. 진행 상황도 사라집니다.')
+        self.button('시작', self.ask_reset)
+        self.head('고급 시작 옵션')
+        self.para('게임을 다시 시작합니다. 진행 상황은 저장되지 않습니다.')
+        import power_mode
+        self.button('지금 다시 시작', lambda: power_mode.start('restart'))
+
+    def ask_reset(self):
+        shell.wm.open(Confirm('reset', '이 PC 초기화', lambda: ['모든 설정을 처음 상태로 되돌립니다.', '계속하시겠습니까?'],
+                              '초기화', '취소', self.do_reset))
+
+    @staticmethod
+    def do_reset():
+        import power_mode
+        settings.reset()
+        settings.save()
+        power_mode.start('restart')
+
+
+class Confirm(App):
+    """단추 두 개짜리 확인 창. lines는 그릴 때마다 부르는 함수 (남은 시간 표시)"""
+    group, icon = 'dialog', 'settings'
+    caption = ('close',)
+    resizable = taskbar = False
+    center = True
+    size = (460, 190)
+
+    def __init__(self, key, title, lines, yes, no, on_yes, on_no=None):
+        self.key, self.title, self.lines = 'confirm:' + key, title, lines
+        self.yes, self.no, self.on_yes, self.on_no = yes, no, on_yes, on_no
+        self.hot = Hot()
+
+    def answer(self, fn):
+        shell.close(self)
+        if fn:
+            fn()
+
+    def mouse_down(self, mx, my, now):
+        self.hot.press(mx, my)
+
+    def mouse_move(self, mx, my):
+        self.hot.move(mx, my)
+
+    def draw(self, l, b, w, h, active):
+        self.hot.begin()
+        gfx.fill(l, b, w, h, WHITE)
+        for i, ln in enumerate(self.lines()):
+            gfx.text(ln, l + 24, b + h - 34 - i * 26, 14)
+        self.hot.button(l + w - 300, b + 16, 150, self.yes, lambda: self.answer(self.on_yes), accent=True)
+        self.hot.button(l + w - 140, b + 16, 120, self.no, lambda: self.answer(self.on_no))
+
+
+def ask_keep():
+    """해상도를 바꾼 뒤: 15초 안에 답하지 않으면 되돌린다"""
+    shell.wm.open(Confirm('display', '디스플레이 설정',
+                          lambda: ['디스플레이 설정을 유지하시겠습니까?', '%d초 후에 이전 설정으로 되돌립니다.' % display.left()],
+                          '변경한 설정 유지', '되돌리기', display.keep, display.revert))
+
+
+APPS['settings'] = Settings
