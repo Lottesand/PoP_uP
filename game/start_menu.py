@@ -98,40 +98,82 @@ class StartMenu:
         return None
 
     def click(self, mx, my):
+        """열 프로그램 키, ('power', 이름), 또는 None"""
         key = self.hit(mx, my)
         if isinstance(key, tuple):
-            key = key[1]
+            kind, name = key
+            if kind == 'power':
+                return key
+            if kind == 'rail' and name in POPUPS:
+                self.popup = None if self.popup == name else name
+                return None
+            return name
+        if self.popup:
+            self.popup = None
         return key
 
     def draw(self):
         if not self.open:
             return
+        bg, fg, dim = settings.shell_colors()
+        accent = settings.accent()
         l, b, w, h = self.rect()
         top = b + h
-        gfx.fill(l, b, w, h, (31, 31, 31, 250))
-        gfx.fill(l, b, RAIL_W, h, (43, 43, 43, 250))
-        gfx.symbol('\uE700', l + RAIL_W / 2, top - 24, 16, WHITE)
-        for i, g in enumerate(('\uE7E8', '\uE713', '\uE91B', '\uE8A5', '\uE77B')):
-            gfx.symbol(g, l + RAIL_W / 2, b + 24 + i * 48, 16, WHITE)
-
-        y = top - 12
+        gfx.fill(l, b, w, h, bg)
+        rects = dict(self.items())
         for key, name, icon in LIST:
-            ih = 36
-            if name is None:
-                gfx.text(key, l + RAIL_W + 14, y - ih / 2, 14, WHITE)
-            else:
-                if self.hover == key:
-                    gfx.fill(l + RAIL_W, y - ih, LIST_W, ih, (255, 255, 255, 25))
-                gfx.fill(l + RAIL_W + 10, y - ih + 2, 32, 32, ACCENT)
-                gfx.icon(icon, 24, l + RAIL_W + 14, y - ih + 6)
-                gfx.text(name, l + RAIL_W + 54, y - ih / 2, 14, WHITE)
-            y -= ih
+            if key not in rects:
+                continue
+            rl, rb, rw, rh = rects[key]
+            if self.hover == key:
+                gfx.fill(rl, rb, rw, rh, fg + (25,))
+            gfx.fill(rl + 10, rb + 2, 32, 32, accent)
+            gfx.icon(icon, 24, rl + 14, rb + 6)
+            gfx.text(name, rl + 54, rb + rh / 2, 14, fg)
+        if settings.get('start_apps'):
+            y = top - 12
+            for key, name, icon in LIST:
+                if name is None:
+                    gfx.text(key, l + RAIL_W + 14, y - 18, 14, fg)
+                y -= 36
+        if settings.get('start_tiles'):
+            tx = l + w - TILES_W + 8
+            gfx.text('생산성', tx, top - 26, 12, fg)
+            for key, name, icon in TILES:
+                bl, bb, bw, bh = rects[('tile', key)]
+                hot = self.hover == ('tile', key)
+                gfx.fill(bl, bb, bw, bh, settings.accent_light() if hot else accent)
+                if hot:
+                    gfx.frame(bl, bb, bw, bh, fg + (120,), 2)
+                gfx.icon(icon, 32, bl + (bw - 32) / 2, bb + bh / 2 - 6)
+                gfx.text(name, bl + 8, bb + 14, 12, WHITE)
+        self.draw_rail(l, b, h, bg, fg)
+        if self.popup:
+            self.draw_popup(bg, fg)
 
-        tx = l + RAIL_W + LIST_W + 8
-        gfx.text('생산성', tx, top - 26, 12, WHITE)
-        for (key, (bl, bb, bw, bh)), (_, name, icon) in zip(self.items()[-len(TILES):], TILES):
-            gfx.fill(bl, bb, bw, bh, (0, 99, 177) if self.hover != ('tile', key) else (26, 120, 196))
-            if self.hover == ('tile', key):
-                gfx.frame(bl, bb, bw, bh, (255, 255, 255, 120), 2)
-            gfx.icon(icon, 32, bl + (bw - 32) / 2, bb + bh / 2 - 6)
-            gfx.text(name, bl + 8, bb + 14, 12, WHITE)
+    def draw_rail(self, l, b, h, bg, fg):
+        wide = self.expanded()
+        if wide:
+            gfx.fill(l, b, RAIL_OPEN_W, h, bg[:3])
+            gfx.text('시작', l + 48, b + h - 24, 14, fg, FONT_BOLD)
+        gfx.symbol(g(0xE700), l + RAIL_W / 2, b + h - 24, 16, fg)
+        for i, (key, name, code) in enumerate(RAIL):
+            y = b + i * 48
+            if self.hover == ('rail', key) or self.popup == key:
+                gfx.fill(l, y, RAIL_OPEN_W if wide else RAIL_W, 48, fg + (28,))
+            gfx.symbol(g(code), l + RAIL_W / 2, y + 24, 16, fg)
+            if wide:
+                gfx.text(name, l + 48, y + 24, 14, fg)
+
+    def draw_popup(self, bg, fg):
+        l, b, w, h = self.popup_rect()
+        gfx.shadow(l, b, w, h, 8, 60)
+        gfx.fill(l, b, w, h, tuple(min(255, c + 12) for c in bg[:3]))
+        gfx.frame(l, b, w, h, fg + (60,))
+        rects = dict(self.items())
+        for key, name, code in POPUPS[self.popup]:
+            rl, rb, rw, rh = rects[('power', key)]
+            if self.hover == ('power', key):
+                gfx.fill(rl, rb, rw, rh, fg + (30,))
+            gfx.symbol(g(code), rl + 24, rb + rh / 2, 16, fg)
+            gfx.text(name, rl + 48, rb + rh / 2, 14, fg)
