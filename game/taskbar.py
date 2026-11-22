@@ -76,30 +76,28 @@ class Taskbar:
                 gfx.text('검색하려면 여기에 입력하십시오.', x + 46, cy, 13, (90, 90, 90))
             elif name == 'taskview':
                 if hot:
-                    gfx.fill(x, 0, w, TASKBAR_H, (255, 255, 255, 25))
-                gfx.symbol('\uE7C4', x + w / 2, cy, 16, WHITE)
+                    gfx.fill(x, 0, w, TASKBAR_H, fg + (25,))
+                gfx.symbol('\uE7C4', x + w / 2, cy, 16, fg)
             elif isinstance(name, tuple):
                 self.draw_app(name[1], x, w, wm, hot)
             elif name == 'clock':
                 if hot:
-                    gfx.fill(x, 0, w, TASKBAR_H, (255, 255, 255, 25))
+                    gfx.fill(x, 0, w, TASKBAR_H, fg + (25,))
                 t = time.localtime()
-                ampm = '오전' if t.tm_hour < 12 else '오후'
-                hour = t.tm_hour % 12 or 12
-                gfx.text('%s %d:%02d' % (ampm, hour, t.tm_min), x + w / 2, cy + 9, 12, WHITE, align='center')
-                gfx.text('%d-%02d-%02d' % (t.tm_year, t.tm_mon, t.tm_mday), x + w / 2, cy - 9, 12, WHITE,
+                gfx.text(clock_text(t), x + w / 2, cy + 9, 12, fg, align='center')
+                gfx.text('%d-%02d-%02d' % (t.tm_year, t.tm_mon, t.tm_mday), x + w / 2, cy - 9, 12, fg,
                          align='center')
             elif name == 'desktop':
                 gfx.line(x, 0, x, TASKBAR_H, (90, 90, 90))
             else:
                 if hot:
-                    gfx.fill(x, 0, w, TASKBAR_H, (255, 255, 255, 25))
-                glyph = {'action': '\uE91C', 'ime': None, 'volume': '\uE767', 'network': '\uE839',
+                    gfx.fill(x, 0, w, TASKBAR_H, fg + (25,))
+                glyph = {'action': '\uE91C', 'ime': None, 'volume': sound.glyph(), 'network': '\uE839',
                          'usb': '\uE88E', 'chevron': '\uE70E'}[name]
                 if name == 'ime':
-                    gfx.text('가', x + w / 2, cy, 13, WHITE, align='center')
+                    gfx.text('가', x + w / 2, cy, 13, fg, align='center')
                 else:
-                    gfx.symbol(glyph, x + w / 2, cy, 15 if name != 'chevron' else 10, WHITE)
+                    gfx.symbol(glyph, x + w / 2, cy, 15 if name != 'chevron' else 10, fg)
                 if name == 'network' and not self.online:
                     gfx.fill(x + w / 2 + 2, cy - 11, 9, 9, (255, 185, 0))
                     gfx.text('!', x + w / 2 + 6, cy - 7, 9, BLACK, align='center')
@@ -107,17 +105,18 @@ class Taskbar:
                     gfx.icon('lock', 16, x + w / 2 + 1, cy - 14)
 
     def draw_app(self, group, x, w, wm, hot):
+        fg = settings.shell_colors()[1]
         wins = group_windows(wm, group)
         win = wins[-1] if wins else None
         active = wm.active in wins
         if active:
-            gfx.fill(x, 0, w, TASKBAR_H, (255, 255, 255, 50 if hot else 38))
+            gfx.fill(x, 0, w, TASKBAR_H, fg + (50 if hot else 38,))
         elif hot:
-            gfx.fill(x, 0, w, TASKBAR_H, (255, 255, 255, 25))
+            gfx.fill(x, 0, w, TASKBAR_H, fg + (25,))
         gfx.icon(ICON_OF.get(group, win.app.icon if win else 'folder'), 24, x + (w - 24) / 2, TASKBAR_H / 2 - 12)
         if win:
             inset = 0 if active or hot else 4
-            gfx.fill(x + inset, 0, w - 2 * inset, 2, ACCENT_LIGHT)
+            gfx.fill(x + inset, 0, w - 2 * inset, 2, settings.accent_light())
 
 
 def group_windows(wm, group):
