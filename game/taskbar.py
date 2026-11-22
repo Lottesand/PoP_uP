@@ -1,13 +1,15 @@
 # 작업 표시줄: 시작 단추, 검색 상자, 작업 보기, 고정·실행 중인 프로그램, 알림 영역, 시계
 import time
 import gfx
+import settings
+import sound
 from config import *
 
-SEARCH_W = 344
+SEARCH_W = {'box': 344, 'icon': 48, 'hidden': 0}
 BTN_W = 48
 PINNED = ['explorer', 'browser']
 ICON_OF = {'explorer': 'explorer', 'browser': 'browser', 'notepad': 'notepad', 'paint': 'paint', 'vscode': 'vscode',
-           'kakao': 'kakao', 'terminal': 'terminal'}
+           'kakao': 'kakao', 'terminal': 'terminal', 'settings': 'settings'}
 
 
 class Taskbar:
@@ -28,13 +30,17 @@ class Taskbar:
         return groups
 
     def zones(self, wm):
-        z = [('start', 0, BTN_W), ('search', BTN_W, SEARCH_W), ('taskview', BTN_W + SEARCH_W, BTN_W)]
-        x = BTN_W * 2 + SEARCH_W
+        z, x = [], 0
+        for name, w in (('start', BTN_W), ('search', SEARCH_W[settings.get('search_mode')]),
+                        ('taskview', BTN_W if settings.get('taskview_button') else 0)):
+            if w:
+                z.append((name, x, w))
+                x += w
         for key in self.apps(wm):
             z.append((('app', key), x, BTN_W))
             x += BTN_W
         r = W
-        for name, w in (('desktop', 6), ('action', 40), ('clock', 78), ('ime', 28), ('volume', 28),
+        for name, w in (('desktop', 6), ('action', 40), ('clock', 96 if settings.get('clock_seconds') else 78), ('ime', 28), ('volume', 28),
                         ('network', 28), ('usb', 28), ('chevron', 24)):
             r -= w
             z.append((name, r, w))
@@ -48,15 +54,22 @@ class Taskbar:
                 return name
         return None
 
-    def draw(self, wm, start_open):
-        gfx.fill(0, 0, W, TASKBAR_H, TASKBAR_BG)
+    def draw(self, wm, start_open, panel=None):
+        from flyouts import clock_text
+        bg, fg, dim = settings.shell_colors()
+        gfx.fill(0, 0, W, TASKBAR_H, TASKBAR_BG if settings.get('transparency') and settings.get('dark_shell')
+                 and not settings.get('accent_shell') else bg)
         cy = TASKBAR_H / 2
         for name, x, w in self.zones(wm):
-            hot = name == self.hover
+            hot = name == self.hover or name == panel
             if name == 'start':
                 if start_open or hot:
-                    gfx.fill(x, 0, w, TASKBAR_H, (255, 255, 255, 40 if start_open else 25))
+                    gfx.fill(x, 0, w, TASKBAR_H, fg + (40 if start_open else 25,))
                 gfx.icon('windows_logo', 16, x + 16, cy - 8, 1.0 if hot or start_open else 0.95)
+            elif name == 'search' and w == BTN_W:
+                if hot:
+                    gfx.fill(x, 0, w, TASKBAR_H, fg + (25,))
+                gfx.symbol(chr(0xE721), x + w / 2, cy, 15, fg)
             elif name == 'search':
                 gfx.fill(x, 0, w, TASKBAR_H, (243, 243, 243) if not hot else WHITE)
                 gfx.symbol('\uE721', x + 22, cy, 14, (30, 30, 30))
