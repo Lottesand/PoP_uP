@@ -44,30 +44,55 @@ class StartMenu:
         self.popup = self.hover = None
 
     def rect(self):
-        return 0, TASKBAR_H, MENU_W, MENU_H
+        w = RAIL_W + (LIST_W if settings.get('start_apps') else 0) + (TILES_W if settings.get('start_tiles') else 0)
+        return 0, TASKBAR_H, max(w, RAIL_W + 60), MENU_H
+
+    def popup_rect(self):
+        n = len(POPUPS[self.popup])
+        i = [k for k, name, code in RAIL].index(self.popup)
+        return 0 if self.popup == 'power' else 4, TASKBAR_H + (i + 1) * 48, 240, n * 44 + 8
 
     def contains(self, mx, my):
-        l, b, w, h = self.rect()
-        return self.open and l <= mx < l + w and b <= my < b + h
+        if not self.open:
+            return False
+        rects = [self.rect()]
+        if self.expanded():
+            rects.append((0, TASKBAR_H, RAIL_OPEN_W, MENU_H))
+        if self.popup:
+            rects.append(self.popup_rect())
+        return any(l <= mx < l + w and b <= my < b + h for l, b, w, h in rects)
+
+    def expanded(self):
+        return isinstance(self.hover, tuple) and self.hover[0] == 'rail'
 
     def items(self):
-        """(키, 사각형) 목록"""
+        """(키, 사각형) 목록. 뒤에 있는 것이 위에 그려진다"""
         l, b, w, h = self.rect()
         top = b + h
         out = []
-        y = top - 12
-        for key, name, icon in LIST:
-            ih = 36
-            if name:
-                out.append((key, (l + RAIL_W, y - ih, LIST_W, ih)))
-            y -= ih
-        tx, ty = l + RAIL_W + LIST_W + 8, top - 44
-        for i, (key, name, icon) in enumerate(TILES):
-            out.append((('tile', key), (tx + (i % 3) * (TILE + GAP), ty - (i // 3 + 1) * (TILE + GAP), TILE, TILE)))
+        x = l + RAIL_W
+        if settings.get('start_apps'):
+            y = top - 12
+            for key, name, icon in LIST:
+                if name:
+                    out.append((key, (x, y - 36, LIST_W, 36)))
+                y -= 36
+            x += LIST_W
+        if settings.get('start_tiles'):
+            tx, ty = x + 8, top - 44
+            for i, (key, name, icon) in enumerate(TILES):
+                out.append((('tile', key), (tx + (i % 3) * (TILE + GAP), ty - (i // 3 + 1) * (TILE + GAP), TILE, TILE)))
+        rail_w = RAIL_OPEN_W if self.expanded() else RAIL_W
+        for i, (key, name, code) in enumerate(RAIL):
+            out.append((('rail', key), (l, b + i * 48, rail_w, 48)))
+        if self.popup:
+            pl, pb, pw, ph = self.popup_rect()
+            for i, (key, name, code) in enumerate(POPUPS[self.popup]):
+                out.append((('power', key), (pl, pb + ph - 4 - (i + 1) * 44, pw, 44)))
         return out
 
     def hit(self, mx, my):
-        for key, (l, b, w, h) in self.items():
+        for key, (l, b, w, h) in reversed(self.items()):
             if l <= mx < l + w and b <= my < b + h:
                 return key
         return None
