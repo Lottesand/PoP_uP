@@ -1,27 +1,47 @@
-# 시작 메뉴: 왼쪽 단추 줄 + 앱 목록 + 타일
+# 시작 메뉴: 왼쪽 단추 줄(사용자 · 문서 · 사진 · 설정 · 전원) + 앱 목록 + 타일
 import gfx
+import settings
+from ui import g
 from config import *
 
-MENU_W, MENU_H = 660, 640
-RAIL_W, LIST_W = 48, 280
+MENU_H = 640
+RAIL_W, LIST_W, TILES_W = 48, 280, 332
+RAIL_OPEN_W = 220                # 마우스를 올리면 이름까지 펼쳐진다
+MENU_W = RAIL_W + LIST_W + TILES_W
 
 LIST = [
     ('C', None, None), ('browser', 'Chrome', 'browser'),
     ('V', None, None), ('vscode', 'Visual Studio Code', 'vscode'),
     ('ㄱ', None, None), ('paint', '그림판', 'paint'),
     ('ㅁ', None, None), ('terminal', '명령 프롬프트', 'terminal'), ('notepad', '메모장', 'notepad'),
+    ('ㅅ', None, None), ('settings', '설정', 'settings'),
     ('ㅋ', None, None), ('kakao', '카카오톡', 'kakao'),
     ('ㅍ', None, None), ('explorer', '파일 탐색기', 'explorer'),
 ]
 TILES = [('this_pc', '내 PC', 'this_pc'), ('documents', '문서', 'folder'), ('browser', 'Chrome', 'browser'),
-         ('notepad', '메모장', 'notepad'), ('paint', '그림판', 'paint'), ('recycle_bin', '휴지통', 'recycle_bin')]
+         ('notepad', '메모장', 'notepad'), ('paint', '그림판', 'paint'), ('recycle_bin', '휴지통', 'recycle_bin'),
+         ('settings', '설정', 'settings')]
 TILE, GAP = 100, 4
+# 아래에서 위로
+RAIL = [('power', '전원', 0xE7E8), ('settings', '설정', 0xE713), ('pictures', '사진', 0xE91B),
+        ('documents', '문서', 0xE8A5), ('user', 'PoP_uP', 0xE77B)]
+POPUPS = {'power': [('sleep', '절전', 0xE708), ('shutdown', '시스템 종료', 0xE7E8), ('restart', '다시 시작', 0xE777)],
+          'user': [('account', '계정 설정 변경', 0xE77B), ('lock', '잠금', 0xE72E), ('signout', '로그아웃', 0xF3B1)]}
 
 
 class StartMenu:
     def __init__(self):
         self.open = False
         self.hover = None
+        self.popup = None              # 펼친 작은 메뉴: 'power' | 'user' | None
+
+    def toggle(self):
+        self.open = not self.open
+        self.popup = self.hover = None
+
+    def close(self):
+        self.open = False
+        self.popup = self.hover = None
 
     def rect(self):
         return 0, TASKBAR_H, MENU_W, MENU_H
