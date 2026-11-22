@@ -4,7 +4,10 @@ import apps
 import browser                  # apps.APPS['browser']를 채운다
 import paint                    # apps.APPS['paint']를 채운다
 import breaker                  # apps.APPS['breaker']를 채운다
+import display
 import photos
+import settings_app         # apps.APPS['settings']를 채운다
+import sound
 import drawing
 from context_menu import ContextMenu
 
@@ -107,7 +110,21 @@ def close(app):
         wm.close(win)
 
 
+def open_settings(page=None):
+    """설정 앱을 그 페이지로 연다 (None이면 홈)"""
+    win = wm.find('settings') or wm.open(settings_app.Settings())
+    wm.focus(win)
+    win.app.go(page)
+
+
+def change_display(key, value):
+    """해상도 · 전체 화면 바꾸기 + '유지하시겠습니까?' 확인 창"""
+    if display.change(key, value):
+        settings_app.ask_keep()
+
+
 def error(title, *lines):
+    sound.play('error')
     wm.open(apps.MessageBox(title, lines))
 
 
@@ -156,7 +173,8 @@ def open_node(node):
 
 def open_key(key):
     """시작 메뉴·작업 표시줄 단추가 쓰는 프로그램 키"""
-    folders = {'this_pc': fs.ROOT, 'recycle_bin': fs.TRASH, 'documents': fs.DOCUMENTS, 'explorer': fs.QUICK_ACCESS}
+    folders = {'this_pc': fs.ROOT, 'recycle_bin': fs.TRASH, 'documents': fs.DOCUMENTS, 'explorer': fs.QUICK_ACCESS,
+               'pictures': fs.PICTURES}
     if key in folders:
         open_folder(folders[key])
     elif key == 'notepad':

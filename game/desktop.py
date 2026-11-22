@@ -210,7 +210,8 @@ class Desktop:
                 Item('붙여넣기(P)'), Item('바로 가기 붙여넣기(S)'), SEP,
                 Item('새로 만들기(X)', sub=[Item('폴더(F)', make(fs.new_folder)), Item('바로 가기(S)'), SEP,
                                          Item('텍스트 문서', make(fs.new_text))]), SEP,
-                Item('디스플레이 설정(D)', noop), Item('개인 설정(R)', noop)]
+                Item('디스플레이 설정(D)', lambda: shell.open_settings('display')),
+                Item('개인 설정(R)', lambda: shell.open_settings('background'))]
 
     def delete(self, node):
         if fs.delete(node) and self.selected is node:
