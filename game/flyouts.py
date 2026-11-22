@@ -115,3 +115,64 @@ class Network(Panel):
             gfx.fill(x, b + 12, bw, 72, settings.accent() if on else self.fg + (35,))
             gfx.symbol(g(code), x + 18, b + 64, 16, WHITE if on else self.fg)
             gfx.text(label, x + 8, b + 26, 12, WHITE if on else self.fg)
+
+
+# ==================================================================== 시계 · 달력
+def clock_text(t=None):
+    t = t or time.localtime()
+    sec = ':%02d' % t.tm_sec if settings.get('clock_seconds') else ''
+    if settings.get('clock24'):
+        return '%d:%02d%s' % (t.tm_hour, t.tm_min, sec)
+    return '%s %d:%02d%s' % ('오전' if t.tm_hour < 12 else '오후', t.tm_hour % 12 or 12, t.tm_min, sec)
+
+
+class Clock(Panel):
+    key, w, h, right = 'clock', 360, 520, 0
+
+    def __init__(self, game):
+        super().__init__(game)
+        t = time.localtime()
+        self.year, self.month = t.tm_year, t.tm_mon
+
+    def turn(self, d):
+        m = self.year * 12 + self.month - 1 + d
+        self.year, self.month = m // 12, m % 12 + 1
+
+    def wheel(self, dy):
+        self.turn(-1 if dy > 0 else 1)
+
+    def body(self, l, b, w, h):
+        now, top = time.localtime(), b + h
+        gfx.text('%s:%02d' % (clock_text(now), now.tm_sec) if not settings.get('clock_seconds') else clock_text(now),
+                 l + 24, top - 48, 40, self.fg, FONT_SEMILIGHT)
+        today = '%d년 %d월 %d일 %s요일' % (now.tm_year, now.tm_mon, now.tm_mday, DAYS_LONG[now.tm_wday])
+        c = settings.accent_light() if sum(self.fg) > 380 else settings.accent()
+        if self.hot.zone((l + 20, top - 102, gfx.text_width(today, 15) + 8, 26), lambda: self.home()):
+            c = self.dim
+        gfx.text(today, l + 24, top - 90, 15, c)
+        gfx.line(l, top - 116, l + w, top - 116, self.fg + (50,))
+        gfx.text('%d년 %d월' % (self.year, self.month), l + 24, top - 146, 15, self.fg)
+        for code, x, d in ((0xE70E, l + w - 80, -1), (0xE70D, l + w - 36, 1)):
+            if self.hot.zone((x - 18, top - 162, 36, 32), lambda d=d: self.turn(d)):
+                gfx.fill(x - 18, top - 162, 36, 32, self.fg + (30,))
+            gfx.symbol(g(code), x, top - 146, 14, self.fg)
+        cw, ch = 46, 44
+        x0, y0 = l + 18, top - 190
+        for i, d in enumerate(DAYS):
+            gfx.text(d, x0 + i * cw + cw / 2, y0, 13, self.fg, align='center')
+        weeks = calendar.Calendar(6).monthdatescalendar(self.year, self.month)
+        for r, week in enumerate(weeks):
+            for i, day in enumerate(week):
+                x, y = x0 + i * cw, y0 - 22 - (r + 1) * ch
+                here = (day.year, day.month, day.day) == (now.tm_year, now.tm_mon, now.tm_mday)
+                if here:
+                    gfx.fill(x + 1, y + 1, cw - 2, ch - 2, settings.accent())
+                elif self.hot.over((x, y, cw, ch)):
+                    gfx.frame(x + 1, y + 1, cw - 2, ch - 2, self.dim, 2)
+                color = WHITE if here else self.fg if day.month == self.month else self.dim
+                gfx.text(str(day.day), x + cw / 2, y + ch / 2, 14, color, align='center')
+        self.link('날짜 및 시간 설정', l + 24, b + 20, 'time')
+
+    def home(self):
+        t = time.localtime()
+        self.year, self.month = t.tm_year, t.tm_mon
