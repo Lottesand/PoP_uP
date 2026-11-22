@@ -93,3 +93,25 @@ class Volume(Panel):
         if self.hot.drag:
             sound.play('ding')          # 슬라이더를 놓으면 지금 크기로 한 번 들려준다
         self.hot.release()
+
+
+# ==================================================================== 네트워크
+class Network(Panel):
+    key, w, h, right = 'network', 360, 260, 0
+
+    def body(self, l, b, w, h):
+        online = self.game.taskbar.online
+        top = b + h
+        gfx.fill(l, top - 76, w, 76, self.fg + (22,))
+        gfx.symbol(g(0xE839), l + 32, top - 38, 22, self.fg)
+        gfx.text('네트워크', l + 64, top - 28, 15, self.fg)
+        gfx.text('연결됨' if online else '인터넷 없음 - 차단기에 막혀 있습니다.', l + 64, top - 50, 12, self.dim)
+        self.link('네트워크 및 인터넷 설정', l + 14, b + 124, 'net')
+        gfx.text('데이터 통신 연결 사용 등의 설정을 변경합니다.', l + 14, b + 104, 12, self.dim)
+        bw = (w - 24 - 8) // 3
+        for i, (code, label, on) in enumerate(((0xE839, '이더넷', online), (0xE709, '비행기 모드', False),
+                                               (0xEC27, '핫스팟', False))):
+            x = l + 12 + i * (bw + 4)
+            gfx.fill(x, b + 12, bw, 72, settings.accent() if on else self.fg + (35,))
+            gfx.symbol(g(code), x + 18, b + 64, 16, WHITE if on else self.fg)
+            gfx.text(label, x + 8, b + 26, 12, WHITE if on else self.fg)
