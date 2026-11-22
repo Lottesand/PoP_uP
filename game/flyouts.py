@@ -176,3 +176,69 @@ class Clock(Panel):
     def home(self):
         t = time.localtime()
         self.year, self.month = t.tm_year, t.tm_mon
+
+
+# ==================================================================== 알림 센터
+class Action(Panel):
+    key, w, right = 'action', 396, 0
+    TILES = [('net', 0xE839, '네트워크'), ('settings', 0xE713, '모든 설정'), ('mute', 0xE74F, '음 소거'),
+             ('focus_assist', 0xE708, '집중 지원'), ('night_light', 0xF08C, '야간 모드'),
+             ('fullscreen', 0xE740, '전체 화면'), ('lock', 0xE72E, '잠금'), ('sleep', 0xE7E8, '절전')]
+
+    def rect(self):
+        return W - self.w, TASKBAR_H, self.w, H - TASKBAR_H
+
+    def tile(self, name):
+        if name in ('mute', 'focus_assist', 'night_light'):
+            settings.toggle(name)
+        elif name == 'fullscreen':
+            shell.change_display('fullscreen', not settings.get('fullscreen'))
+        elif name == 'net':
+            self.settings('net')
+        elif name == 'settings':
+            self.settings(None)
+        else:
+            import power_mode
+            self.close()
+            power_mode.lock() if name == 'lock' else power_mode.start('sleep')
+
+    def body(self, l, b, w, h):
+        top = b + h
+        gfx.text('알림 센터', l + 20, top - 34, 18, self.fg, FONT_SEMILIGHT)
+        if toast.history:
+            tw = gfx.text_width('모두 지우기', 13)
+            hot = self.hot.zone((l + w - tw - 28, top - 46, tw + 16, 24), toast.history.clear)
+            gfx.text('모두 지우기', l + w - 20, top - 34, 13, self.fg if hot else self.dim, align='right')
+        tw, th = (w - 32 - 12) / 4, 84
+        tiles_top = b + 60 + 2 * (th + 4)
+        if not toast.history:
+            gfx.text('새 알림 없음', l + w / 2, (top + tiles_top) / 2, 14, self.dim, align='center')
+        y = top - 64
+        for i in range(len(toast.history) - 1, -1, -1):
+            n = toast.history[i]
+            lines = [ln for s in n.lines for ln in gfx.wrap(s, w - 70, 12, max_lines=2)]
+            nh = 44 + 18 * len(lines)
+            if y - nh < tiles_top + 20:
+                break
+            gfx.fill(l + 12, y - nh, w - 24, nh, self.fg + (22,))
+            gfx.icon(n.icon, 16, l + 24, y - 28)
+            gfx.text(n.title, l + 48, y - 20, 13, self.fg, FONT_BOLD)
+            for j, ln in enumerate(lines):
+                gfx.text(ln, l + 48, y - 42 - j * 18, 12, self.dim)
+            x = l + w - 30
+            hot = self.hot.zone((x - 12, y - 32, 24, 24), lambda n=n: toast.history.remove(n))
+            gfx.symbol(g(0xE8BB), x, y - 20, 9, self.fg if hot else self.dim)
+            y -= nh + 6
+        for i, (name, code, label) in enumerate(self.TILES):
+            x, ty = l + 16 + (i % 4) * (tw + 4), b + 60 + (1 - i // 4) * (th + 4)
+            on = self.game.taskbar.online if name == 'net' else settings.values.get(name) is True
+            hot = self.hot.zone((x, ty, tw, th), lambda name=name: self.tile(name))
+            gfx.fill(x, ty, tw, th, settings.accent() if on else self.fg + (32,))
+            if hot:
+                gfx.frame(x, ty, tw, th, self.fg + (120,), 2)
+            fg = WHITE if on else self.fg
+            gfx.symbol(g(code), x + 18, ty + th - 20, 16, fg)
+            gfx.text(label, x + 8, ty + 16, 12, fg)
+        gfx.symbol(g(0xE706), l + 28, b + 30, 16, self.fg)
+        self.hot.slider(l + 54, b + 30, w - 84, settings.get('brightness'), 20, 100,
+                        lambda v: settings.set('brightness', v), self.fg, self.dim)
