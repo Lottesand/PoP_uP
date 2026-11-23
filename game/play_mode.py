@@ -113,11 +113,118 @@ def respawn():
     section.deaths += 1
 
 
+# ---------------------------------------------------------------- 시작 메뉴 · 작업 표시줄 팝업
+def close_panel():
+    global panel
+    if panel is not None:
+        old, panel = panel, None
+        old.closed()
+
+
+def close_menus():
+    shell.close_menu()
+    start.close()
+    close_panel()
+
+
+def open_panel(name):
+    """같은 것을 다시 누르면 닫힌다"""
+    global panel
+    again = panel is not None and panel.key == name
+    close_menus()
+    if not again:
+        panel = flyouts.PANELS[name](sys.modules[__name__])
+
+
+def toggle_start():
+    was = start.open
+    close_menus()
+    if not was:
+        start.toggle()
+
+
+def show_desktop():
+    for win in wm.windows:
+        if win.state != 'min':
+            wm.minimize(win)
+
+
+def start_click(key):
+    """시작 메뉴에서 고른 것"""
+    if key is None:
+        return
+    start.close()
+    if isinstance(key, tuple):
+        name = key[1]
+        if name == 'account':
+            shell.open_settings('account')
+        elif name == 'lock':
+            power_mode.lock()
+        else:
+            power_mode.start(name)
+    elif key == 'settings':
+        shell.open_settings()
+    else:
+        open_app(key)
+
+
+def overlay_down(mx, my):
+    """열린 시작 메뉴 · 팝업이 클릭을 가져가면 True (공격 모드에서도 먼저 받는다)"""
+    if start.open and start.contains(mx, my):
+        start_click(start.click(mx, my))
+        return True
+    if panel is not None and panel.contains(mx, my):
+        panel.mouse_down(mx, my)
+        return True
+    return False
+
+
+def taskbar_menu(mx, my):
+    """작업 표시줄 오른쪽 클릭"""
+    name = taskbar.hit(mx, my, wm)
+    if name == 'start':
+        return [Item('앱 및 기능(F)', lambda: shell.open_settings('appsfeat')),
+                Item('전원 옵션(O)', lambda: shell.open_settings('power')),
+                Item('시스템(Y)', lambda: shell.open_settings('about')),
+                Item('네트워크 연결(W)', lambda: shell.open_settings('net')), SEP,
+                Item('설정(N)', lambda: shell.open_settings()), Item('파일 탐색기(E)', lambda: open_app('explorer')),
+                Item('검색(S)', lambda: open_panel('search')), SEP,
+                Item('종료 또는 로그아웃(U)', sub=[Item('로그아웃(I)', lambda: power_mode.start('signout')),
+                                           Item('절전(S)', lambda: power_mode.start('sleep')),
+                                           Item('시스템 종료(U)', lambda: power_mode.start('shutdown')),
+                                           Item('다시 시작(R)', lambda: power_mode.start('restart'))]),
+                Item('데스크톱(D)', show_desktop)]
+    if name == 'volume':
+        return [Item('볼륨 믹서 열기(M)', lambda: shell.open_settings('sound')), SEP,
+                Item('소리 설정 열기(E)', lambda: shell.open_settings('sound'))]
+    if name == 'network':
+        return [Item('네트워크 및 인터넷 설정 열기', lambda: shell.open_settings('net'))]
+    if name == 'clock':
+        return [Item('날짜/시간 조정(A)', lambda: shell.open_settings('time'))]
+    if isinstance(name, tuple):
+        wins = group_windows(wm, name[1])
+        out = [Item('새로 열기', lambda: open_app(name[1]))]
+        if wins:
+            out += [SEP, Item('모든 창 닫기' if len(wins) > 1 else '창 닫기', lambda: [wm.close(w) for w in wins])]
+        return out
+    return [Item('작업 보기 단추 표시(V)', lambda: settings.toggle('taskview_button'),
+                 bold=settings.get('taskview_button')), SEP,
+            Item('바탕 화면 보기(S)', show_desktop), SEP,
+            Item('작업 표시줄 설정(T)', lambda: shell.open_settings('taskbar'))]
+
+
 def taskbar_click(name):
     if name == 'start':
-        start.open = not start.open
+        toggle_start()
         return
-    start.open = False
+    if name in flyouts.PANELS:
+        open_panel(name)
+        return
+    close_menus()
+    if name == 'usb':
+        sound.play('usb')
+        toast.show('USB 대용량 저장 장치', '지금은 장치를 제거할 수 없습니다.' if taskbar.usb_locked
+                   else '장치를 안전하게 제거할 수 있습니다.', icon='usb')
     if isinstance(name, tuple):
         wins = group_windows(wm, name[1])
         if not wins:
@@ -127,9 +234,7 @@ def taskbar_click(name):
         else:
             wm.focus(wins[-1])
     elif name == 'desktop':
-        for win in wm.windows:
-            if win.state != 'min':
-                wm.minimize(win)
+        show_desktop()
 
 
 def menu_click(mx, my):
