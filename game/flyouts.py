@@ -242,3 +242,28 @@ class Action(Panel):
         gfx.symbol(g(0xE706), l + 28, b + 30, 16, self.fg)
         self.hot.slider(l + 54, b + 30, w - 84, settings.get('brightness'), 20, 100,
                         lambda v: settings.set('brightness', v), self.fg, self.dim)
+
+
+# ==================================================================== 숨겨진 아이콘 · 입력기
+class Hidden(Panel):
+    key, w, h, right = 'chevron', 136, 92, 206
+
+    def body(self, l, b, w, h):
+        for i, (code, page) in enumerate(((0xEA18, 'security'), (0xE702, 'devices'), (0xE777, 'update'),
+                                          (0xE7FC, 'game'), (0xE76F, 'mouse'))):
+            x, y = l + 24 + (i % 3) * 44, b + h - 26 - (i // 3) * 40
+            if self.hot.zone((x - 18, y - 18, 36, 36), lambda p=page: self.settings(p)):
+                gfx.fill(x - 18, y - 18, 36, 36, self.fg + (30,))
+            gfx.symbol(g(code), x, y, 16, self.fg)
+
+
+class Ime(Panel):
+    key, w, h, right = 'ime', 320, 140, 0
+
+    def body(self, l, b, w, h):
+        gfx.fill(l, b + 64, w, 76, settings.accent() + (150,))
+        gfx.text('한', l + 34, b + 102, 22, self.fg, align='center')
+        gfx.text('한국어', l + 68, b + 112, 14, self.fg)
+        gfx.text('Microsoft 입력기', l + 68, b + 90, 12, self.fg)
+        gfx.text('한/영 키로 전환합니다 (입력란에서만).', l + 14, b + 44, 12, self.dim)
+        self.link('언어 기본 설정', l + 14, b + 20, 'language')
