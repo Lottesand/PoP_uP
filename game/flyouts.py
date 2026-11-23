@@ -267,3 +267,86 @@ class Ime(Panel):
         gfx.text('Microsoft 입력기', l + 68, b + 90, 12, self.fg)
         gfx.text('한/영 키로 전환합니다 (입력란에서만).', l + 14, b + 44, 12, self.dim)
         self.link('언어 기본 설정', l + 14, b + 20, 'language')
+
+
+# ==================================================================== 검색
+class Search(Panel):
+    key = 'search'
+    w, h = 660, 560
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.box = textbox.TextBox(self, [''], on_enter=lambda s: self.open_first())
+        self.results = []
+        textbox.set_focus(self.box)
+
+    def closed(self):
+        if textbox.focus is self.box:
+            textbox.set_focus(None)
+
+    def rect(self):
+        l = next((x for n, x, w in self.game.taskbar.zones(self.game.wm) if n == 'search'), BTN_LEFT)
+        return l, TASKBAR_H, self.w, self.h
+
+    def find(self):
+        """[(이름, 종류, 아이콘 또는 기호 번호, 할 일)]"""
+        import settings_app
+        word = (self.box.text + self.box.comp).strip().lower()
+        out = []
+        for key, name, icon in LIST:
+            if name and word in name.lower():
+                out.append((name, '앱', icon, lambda key=key: shell.open_key(key)))
+        if not word:
+            return out
+        for page, (cat, title, code) in settings_app.PAGES.items():
+            if word in title.lower():
+                out.append((title, '시스템 설정', code, lambda p=page: shell.open_settings(p)))
+        todo = [fs.ROOT]
+        while todo:
+            node = todo.pop()
+            for n in node.children:
+                if n.locked or n.name == '숨겨진 폴더':      # 잠긴 곳과 숨긴 폴더는 검색에 나오지 않는다
+                    continue
+                if word in n.name.lower() and n.kind != fs.APP and n.kind != fs.LINK:
+                    out.append((n.name, '폴더' if n.is_container() else '파일', n.icon, lambda n=n: shell.open_node(n)))
+                todo.append(n)
+        return out
+
+    def run(self, action):
+        self.close()
+        action()
+
+    def open_first(self):
+        if self.results:
+            self.run(self.results[0][3])
+
+    def mouse_down(self, mx, my):
+        textbox.set_focus(self.box)     # 화면을 누르면 풀린 입력을 다시 잡는다
+        self.hot.press(mx, my)
+
+    def body(self, l, b, w, h):
+        self.results = self.find()[:9]
+        top = b + h
+        gfx.fill(l, b, w, 46, WHITE)
+        gfx.frame(l, b, w, 46, settings.accent(), 2)
+        gfx.symbol(g(0xE721), l + 24, b + 23, 15, (60, 60, 60))
+        if not self.box.text and not self.box.comp:
+            gfx.text('앱, 설정, 파일을 검색하십시오', l + 48, b + 23, 14, (130, 130, 130))
+        self.box.draw(l + 48, b + 35, 24, 14, BLACK, textbox.focus is self.box)
+        word = self.box.text + self.box.comp
+        gfx.text('가장 정확' if word else '추천 앱', l + 16, top - 24, 13, self.fg, FONT_BOLD)
+        if not self.results:
+            gfx.text("'%s'에 대한 결과가 없습니다." % word[:24], l + 16, top - 60, 14, self.dim)
+        for i, (name, kind, icon, action) in enumerate(self.results):
+            y = top - 44 - (i + 1) * 50
+            if self.hot.zone((l, y, w, 50), lambda a=action: self.run(a)) or (word and i == 0):
+                gfx.fill(l, y, w, 50, self.fg + (28,))
+            if isinstance(icon, str):
+                gfx.icon(icon, 32, l + 16, y + 9)
+            else:
+                gfx.symbol(g(icon), l + 32, y + 25, 20, self.fg)
+            gfx.text(name, l + 62, y + 33, 14, self.fg)
+            gfx.text(kind, l + 62, y + 14, 12, self.dim)
+
+
+BTN_LEFT = 48
