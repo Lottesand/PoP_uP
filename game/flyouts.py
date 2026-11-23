@@ -397,3 +397,64 @@ class TaskView(Panel):
                 over = self.hot.zone(r, lambda win=win: self.game.wm.close(win))
                 gfx.fill(*r, CLOSE_RED if over else (60, 60, 60))
                 gfx.symbol(g(0xE8BB), r[0] + 20, r[1] + 17, 10, WHITE)
+
+
+# ==================================================================== Alt+Tab
+class AltTab(Panel):
+    """Alt를 누른 채 Tab을 누를 때마다 다음 창. Alt를 떼면 그 창으로 간다.
+    마지막 칸은 게임 창을 내리고 진짜 윈도우로 나간다"""
+    key = 'alttab'
+    CW, CH, COLS = 220, 150, 7
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.wins = list(reversed(game.wm.windows))      # 맨 앞 창부터
+        self.index = 0
+
+    def count(self):
+        return len(self.wins) + 1
+
+    def step(self, d):
+        self.index = (self.index + d) % self.count()
+
+    def first(self):
+        """처음 열 때: 지금 창의 다음 창 (바탕 화면을 보고 있었으면 맨 앞 창)"""
+        self.index = 1 if self.wins and self.game.wm.active is self.wins[0] and len(self.wins) > 1 else 0
+
+    def choose(self, i=None):
+        i = self.index if i is None else i
+        self.close()
+        if i >= len(self.wins):
+            display.minimize()
+        elif self.wins[i] in self.game.wm.windows:
+            self.game.wm.focus(self.wins[i])
+
+    def rect(self):
+        n = self.count()
+        cols = min(self.COLS, n)
+        w, h = cols * (self.CW + 12) + 36, ((n - 1) // self.COLS + 1) * (self.CH + 12) + 36
+        return (W - w) // 2, (H - h) // 2, w, h
+
+    def draw(self):
+        l, b, w, h = self.rect()
+        self.hot.begin()
+        gfx.fill(l, b, w, h, (20, 20, 20, 225))
+        gfx.frame(l, b, w, h, (80, 80, 80))
+        for i in range(self.count()):
+            x = l + 24 + (i % self.COLS) * (self.CW + 12)
+            y = b + h - 18 - (i // self.COLS + 1) * (self.CH + 12) + 12
+            self.hot.zone((x, y, self.CW, self.CH), lambda i=i: self.choose(i))
+            if i == self.index:
+                gfx.frame(x - 5, y - 5, self.CW + 10, self.CH + 10, WHITE, 3)
+            win = self.wins[i] if i < len(self.wins) else None
+            icon = win.app.icon if win else 'windows_logo'
+            title = win.title if win else '게임 밖으로 (진짜 윈도우)'
+            gfx.icon(icon, 16, x + 4, y + self.CH - 24)
+            gfx.text(gfx.wrap(title, self.CW - 34, 12, max_lines=1)[0], x + 26, y + self.CH - 16, 12, WHITE)
+            gfx.fill(x, y, self.CW, self.CH - 34, (245, 245, 245) if win else settings.accent())
+            gfx.icon(icon, 48, x + self.CW / 2 - 24, y + (self.CH - 34) / 2 - 24)
+            if win and win.state == 'min':
+                gfx.text('최소화됨', x + self.CW / 2, y + 14, 11, (110, 110, 110), align='center')
+
+
+PANELS = {c.key: c for c in (Volume, Network, Clock, Action, Hidden, Ime, Search, TaskView, AltTab)}
