@@ -350,3 +350,50 @@ class Search(Panel):
 
 
 BTN_LEFT = 48
+
+
+# ==================================================================== 작업 보기
+class TaskView(Panel):
+    key = 'taskview'
+
+    def rect(self):
+        return 0, TASKBAR_H, W, H - TASKBAR_H
+
+    def pick(self, win):
+        self.close()
+        self.game.wm.focus(win)
+
+    def mouse_down(self, mx, my):
+        if not self.hot.press(mx, my):
+            self.close()
+
+    def draw(self):
+        self.bg, self.fg, self.dim = settings.shell_colors()
+        l, b, w, h = self.rect()
+        self.hot.begin()
+        gfx.fill(l, b, w, h, (0, 0, 0, 170))
+        wins = [win for win in reversed(self.game.wm.windows)]
+        if not wins:
+            gfx.text('열려 있는 창이 없습니다.', W / 2, H / 2, 20, WHITE, FONT_SEMILIGHT, align='center')
+        cw, ch = 360, 250
+        cols = 4
+        rows = (len(wins) + cols - 1) // cols
+        for i, win in enumerate(wins[:12]):
+            n = min(cols, len(wins) - i // cols * cols)
+            x = W / 2 - n * (cw + 24) / 2 + 12 + (i % cols) * (cw + 24)
+            y = H / 2 + min(3, rows) * (ch + 24) / 2 - (i // cols + 1) * (ch + 24) + 24
+            hot = self.hot.zone((x, y, cw, ch), lambda win=win: self.pick(win))
+            if hot:
+                gfx.frame(x - 3, y - 3, cw + 6, ch + 6, WHITE, 3)
+            gfx.fill(x, y, cw, ch, (245, 245, 245))
+            gfx.fill(x, y + ch - 34, cw, 34, (31, 31, 31))
+            gfx.icon(win.app.icon, 16, x + 10, y + ch - 25)
+            gfx.text(gfx.wrap(win.title, cw - 80, 12, max_lines=1)[0] if win.title else '', x + 34, y + ch - 17, 12, WHITE)
+            gfx.icon(win.app.icon, 48, x + cw / 2 - 24, y + (ch - 34) / 2 - 10)
+            if win.state == 'min':
+                gfx.text('최소화됨', x + cw / 2, y + 40, 12, (110, 110, 110), align='center')
+            if hot and 'close' in win.app.caption:
+                r = (x + cw - 40, y + ch - 34, 40, 34)
+                over = self.hot.zone(r, lambda win=win: self.game.wm.close(win))
+                gfx.fill(*r, CLOSE_RED if over else (60, 60, 60))
+                gfx.symbol(g(0xE8BB), r[0] + 20, r[1] + 17, 10, WHITE)
