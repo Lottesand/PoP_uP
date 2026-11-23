@@ -7,15 +7,21 @@ import random
 import pico2d.pico2d
 import game_framework
 import gfx
+import display
 import fs
 import shell
 import level
+import flyouts
+import power_mode
+import settings
+import sound
 import toast
 import textbox
 import uiblocks
 from monsters import BugWorm, Popup
 from fx import PokeTrail, Spark, Ring, Mote, ElementBurst, Heal
 from config import *
+from context_menu import Item, SEP
 from desktop import Desktop
 from taskbar import Taskbar, group_windows
 from start_menu import StartMenu
@@ -25,6 +31,9 @@ from player import Pointer, draw_crosshair, POKE_DAMAGE, BREAK_HITS
 desktop = None
 taskbar = None
 start = None
+panel = None                       # 작업 표시줄에서 연 팝업 (flyouts)
+win_down = win_combo = False       # 윈도우 키를 누르고 있는가 · 그동안 다른 키를 눌렀는가
+idle_t = 0.0                       # 입력 없이 흐른 시간 (전원 및 절전)
 wm = None
 player = None
 thrown = []
@@ -56,6 +65,8 @@ def init():
     desktop = Desktop()
     taskbar = Taskbar()
     start = StartMenu()
+    global panel, win_down, idle_t
+    panel, win_down, idle_t = None, False, 0.0
     player = Pointer(*checkpoint)
     thrown = []
     monsters[:] = level.spawn()
@@ -76,10 +87,20 @@ def finish():
 
 
 def pause():
-    pass
+    """잠금 · 절전 · 블루스크린이 위에 올라온다: 누르고 있던 것을 모두 놓는다"""
+    global cursor_hidden, win_down
+    player.left = player.right = player.up = player.down = False
+    close_menus()
+    textbox.set_focus(None)
+    wm.drag = wm.pressed = wm.capture = None
+    desktop.press, desktop.dragging, desktop.band = None, False, None
+    win_down = cursor_hidden = False
+    show_cursor()
 
 
 def resume():
+    global idle_t
+    idle_t = 0.0
     if player.dead:
         respawn()
 
