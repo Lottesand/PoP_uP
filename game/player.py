@@ -952,10 +952,12 @@ class Pointer:
 
 
 def draw_crosshair(mx, my):
+    k = settings.get('crosshair') / 100
+    far, near = int(round(12 * k)), int(round(4 * k))
     for dx, dy in ((1, 1), (0, 0)):
         c = BLACK if dx else CLOSE_RED
-        gfx.line(mx - 12 + dx, my + dy, mx - 4 + dx, my + dy, c)
-        gfx.line(mx + 4 + dx, my + dy, mx + 12 + dx, my + dy, c)
-        gfx.line(mx + dx, my - 12 + dy, mx + dx, my - 4 + dy, c)
-        gfx.line(mx + dx, my + 4 + dy, mx + dx, my + 12 + dy, c)
+        gfx.line(mx - far + dx, my + dy, mx - near + dx, my + dy, c)
+        gfx.line(mx + near + dx, my + dy, mx + far + dx, my + dy, c)
+        gfx.line(mx + dx, my - far + dy, mx + dx, my - near + dy, c)
+        gfx.line(mx + dx, my + near + dy, mx + dx, my + far + dy, c)
     gfx.fill(mx - 1, my - 1, 3, 3, CLOSE_RED)

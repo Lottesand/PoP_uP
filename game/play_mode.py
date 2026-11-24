@@ -636,6 +636,7 @@ def equip_drop(node, mx, my):
         return False
     picture = node.resolve().picture
     player.take_weapon(picture)
+    sound.play('grab')
     layer = player.win if player.inside else player.layer
     px, py = player.center()
     effects.append(Ring(layer, px, py + 6, 46, picture.color, clip=player.inside))
@@ -678,17 +679,20 @@ def poke(mx, my):
         shot = player.shoot(mx, my)
         if shot:
             thrown.append(shot)
+            sound.play('shoot')
         return
     if player.weapon is not None:
         tip = player.swing(mx, my)
         if tip is None:
             return
+        sound.play('throw')
         tx, ty = tip
         swing_hits()                        # 첫 프레임에 닿은 적도 바로 맞는다
     else:
         tip = player.poke(mx, my)
         if tip is None:
             return
+        sound.play('poke')
         tx, ty = tip
         hx, hy = player.hand()
         effects.append(PokeTrail(player.win if player.inside else player.layer, hx, hy, tx, ty,
@@ -714,6 +718,7 @@ def poke(mx, my):
             return
         x, y = min(max(tx, cl), cl + cw), min(max(ty, cb), cb + ch)
         effects.append(Spark(win, x, y, (120, 120, 120), clip=False))
+        sound.play('crack')
         if win.crack(x, y) >= BREAK_HITS:
             effects.append(Ring(win, x, y, 40, (60, 60, 60), clip=False))
             win.shatter()
@@ -723,6 +728,7 @@ def poke(mx, my):
     if win is None or win in player.ghosts:
         return
     effects.append(Spark(layer, tx, ty, (120, 120, 120), clip=False))
+    sound.play('crack')
     if win.crack(tx, ty) >= BREAK_HITS:
         effects.append(Ring(layer, tx, ty, 40, (60, 60, 60), clip=False))
         win.shatter()
@@ -740,6 +746,7 @@ def overlap(a, b):
 
 def explode(win, x, y, radius, damage):
     effects.append(Ring(win, x, y, radius))
+    sound.play('boom')
     impact(0.08, 0.35, 10)
     effects.append(Spark(win, x, y, (255, 140, 0), 8))
     px, py = player.center()
@@ -935,11 +942,13 @@ def draw_scene():
     draw_layer(None)
     wm.draw(draw_layer)
     desktop.draw_drag()
-    taskbar.draw(wm, start.open)
+    taskbar.draw(wm, start.open, panel.key if panel else None)
     player.draw_hud()
     draw_boss_bar()
     toast.draw()
     start.draw()
+    if panel is not None:
+        panel.draw()
     if shell.menu:
         shell.menu.draw()
     if player.mode == 'on':
@@ -964,6 +973,6 @@ def draw_boss_bar():
 
 
 def draw():
-    clear_canvas()
+    display.begin()
     render()
-    update_canvas()
+    display.present()
