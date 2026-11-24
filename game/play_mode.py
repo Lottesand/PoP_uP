@@ -373,9 +373,8 @@ def key_down(key):
             px, py = player.center()
             effects.append(Popup(player.win, px, py + 50, '%d초 뒤에' % math.ceil(player.eat_cd), (200, 200, 200), 14))
     elif key == SDLK_ESCAPE:
-        if shell.menu or start.open:
-            shell.close_menu()
-            start.open = False
+        if shell.menu or start.open or panel:
+            close_menus()
         else:
             game_framework.quit()
     elif key == SDLK_DELETE:
@@ -389,6 +388,64 @@ def key_down(key):
             shell.open_node(desktop.selected)
         elif wm.active and getattr(wm.active.app, 'selected', None) is not None:
             wm.active.app.open(wm.active.app.selected)
+
+
+def alt_key(event):
+    """Alt+Tab. 가져갔으면 True"""
+    switching = panel is not None and panel.key == 'alttab'
+    if event.key in (SDLK_LALT, SDLK_RALT):
+        if event.type == SDL_KEYUP and switching:
+            panel.choose()
+        return True
+    if event.type != SDL_KEYDOWN:
+        return False
+    if event.key == SDLK_TAB and event.mod & KMOD_ALT:
+        if not switching:
+            open_panel('alttab')
+            panel.first()
+        else:
+            panel.step(-1 if event.mod & KMOD_SHIFT else 1)
+        return True
+    if switching:                       # 고르는 동안 다른 키(Shift 등)는 게임으로 보내지 않는다
+        if event.key == SDLK_ESCAPE:
+            close_panel()
+        elif event.key in (SDLK_LEFT, SDLK_RIGHT):
+            panel.step(1 if event.key == SDLK_RIGHT else -1)
+        return True
+    return False
+
+
+def win_key(event):
+    """윈도우 키와 윈도우 키 조합. 가져갔으면 True"""
+    global win_down, win_combo
+    if event.key in (SDLK_LGUI, SDLK_RGUI):
+        if event.type == SDL_KEYDOWN:
+            if not win_down:
+                win_down, win_combo = True, False
+        else:
+            if win_down and not win_combo:
+                toggle_start()          # 혼자 눌렀다 떼면 시작 메뉴
+            win_down = False
+        return True
+    if not win_down or event.type != SDL_KEYDOWN:
+        return False
+    win_combo = True
+    if event.repeat:
+        return True
+    if event.key == SDLK_i:
+        close_menus()
+        shell.open_settings()
+    elif event.key == SDLK_e:
+        close_menus()
+        open_app('explorer')
+    elif event.key == SDLK_d:
+        close_menus()
+        show_desktop()
+    elif event.key in (SDLK_a, SDLK_s, SDLK_TAB):
+        open_panel({SDLK_a: 'action', SDLK_s: 'search', SDLK_TAB: 'taskview'}[event.key])
+    elif event.key == SDLK_l:
+        power_mode.lock()
+    return True
 
 
 def ctrl_shortcut(event):
@@ -406,6 +463,7 @@ def typing_key(event):
         return False
     if event.key == SDLK_ESCAPE:
         textbox.set_focus(None)
+        close_panel()
     elif event.key == SDLK_s and event.mod & KMOD_CTRL and box.on_save:
         box.on_save()
     else:
@@ -413,10 +471,24 @@ def typing_key(event):
     return True
 
 
+def wheel(dy):
+    if panel is not None and panel.contains(*mouse):
+        panel.wheel(dy)
+    elif taskbar.hit(*mouse, wm) == 'volume':
+        sound.set_volume(settings.get('volume') + 2 * dy)      # 스피커 위에서 굴리면 음량
+    elif not overlay_at(*mouse):
+        wm.wheel(mouse[0], mouse[1], dy)
+
+
 def handle_events():
+    global idle_t
     for event in textbox.get_events():
+        idle_t = 0.0
         if event.type == SDL_QUIT:
             game_framework.quit()
+        elif event.type in (SDL_KEYDOWN, SDL_KEYUP) and (alt_key(event) or win_key(event)):
+            if game_framework.stack[-1] is not sys.modules[__name__]:
+                return                  # 잠금 화면으로 넘어갔다
         elif event.type == SDL_TEXTINPUT:
             if textbox.focus:
                 textbox.focus.insert(event.text)
@@ -432,7 +504,7 @@ def handle_events():
         elif event.type == SDL_KEYUP and event.key in PLAYER_KEYS:
             player.key(PLAYER_KEYS[event.key], False)
         elif event.type == SDL_MOUSEWHEEL:
-            wm.wheel(mouse[0], mouse[1], event.y)
+            wheel(event.y)
         elif event.type in (SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP):
             mx, my = event.x, H - 1 - event.y
             if event.type == SDL_MOUSEMOTION:
@@ -440,15 +512,23 @@ def handle_events():
             elif event.button == SDL_BUTTON_LEFT:
                 if event.type == SDL_MOUSEBUTTONDOWN:
                     mouse_down(mx, my)
-                elif player.mode == 'off':
+                elif player.mode == 'off' or panel is not None:
                     mouse_up(mx, my)
             elif event.button == SDL_BUTTON_RIGHT and event.type == SDL_MOUSEBUTTONDOWN:
                 right_down(mx, my)
 
 
 def update():
-    global cursor_hidden, dead_t, hitstop, shake_t
+    global cursor_hidden, dead_t, hitstop, shake_t, idle_t
     dt = min(game_framework.frame_time, 1 / 30)
+    display.tick()
+    dialog = wm.find('confirm:display')
+    if dialog is not None and display.pending is None:
+        wm.close(dialog)                # 시간이 지나 되돌렸다
+    idle_t += game_framework.frame_time
+    if settings.get('screen_off') and idle_t >= settings.get('screen_off') * 60:
+        power_mode.start('sleep')
+        return
     shake_t = max(0.0, shake_t - dt)
     if hitstop > 0:
         hitstop -= dt                   # 멈춘 동안은 아무것도 움직이지 않는다
@@ -458,7 +538,7 @@ def update():
     if box is not None:
         # 글자를 치는 동안 포인터는 멈춘다. 입력란 주인 창이 앞에서 사라지면 입력도 끝난다
         player.left = player.right = player.up = player.down = False
-        if wm.active is None or wm.active.app is not box.owner:
+        if box.owner is not panel and (wm.active is None or wm.active.app is not box.owner):
             textbox.set_focus(None)
     player.band = desktop.band_rect() if desktop.band and not player.inside else None
     if player.band and player.ground == 'band':
@@ -500,6 +580,11 @@ def update():
 def impact(stop, shake, amp):
     """타격감: 잠깐 멈춤 + 화면 흔들림 (더 센 쪽을 남긴다)"""
     global hitstop, shake_t, shake_amp
+    sound.play('heavy' if amp >= 6 else 'hit' if amp >= 4 else 'poke')
+    if not settings.get('hitstop'):
+        stop = 0.0
+    if not settings.get('shake'):
+        shake = amp = 0
     hitstop = max(hitstop, stop)
     shake_t = max(shake_t, shake)
     shake_amp = max(shake_amp if shake_t > 0 else 0, amp)
