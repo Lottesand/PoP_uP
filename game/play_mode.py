@@ -252,22 +252,20 @@ def menu_click(mx, my):
 def mouse_down(mx, my):
     now = get_time()
     textbox.set_focus(None)            # 입력란을 다시 누르면 그 프로그램이 다시 잡는다
+    if shell.menu is None and overlay_down(mx, my):
+        return
     if player.mode == 'on':
+        close_menus()
         if not player.grab(mx, my, wm) and not take_picture(mx, my) and not grab_block(mx, my):
             poke(mx, my)
         return
     if menu_click(mx, my):
         return
-    if start.open:
-        if start.contains(mx, my):
-            key = start.click(mx, my)
-            if key:
-                start.open = False
-                open_app(key)
-            return
-        if taskbar.hit(mx, my, wm) != 'start':
-            start.open = False
+    if start.open and taskbar.hit(mx, my, wm) != 'start':
+        start.close()
     name = taskbar.hit(mx, my, wm)
+    if panel is not None and name != panel.key:
+        close_panel()
     if name:
         taskbar.pressed = name
         return
@@ -278,10 +276,15 @@ def mouse_down(mx, my):
     desktop.mouse_down(mx, my, now)
 
 
+def overlay_at(mx, my):
+    return start.contains(mx, my) or (panel is not None and panel.contains(mx, my))
+
+
 def right_down(mx, my):
     if player.mode == 'on':
         t = player.throw(mx, my) or player.throw_weapon(mx, my)
         if t:
+            sound.play('throw')
             thrown.append(t)
         elif player.f5(mx, my):
             px, py = player.center()
@@ -292,10 +295,13 @@ def right_down(mx, my):
             effects.append(Spark(player.win if player.inside else player.layer, px, py - 20, WHITE, 6,
                                  clip=player.inside))
         return
-    shell.close_menu()
-    start.open = False
     if taskbar.contains(mx, my):
+        close_menus()
+        shell.show_menu(taskbar_menu(mx, my), mx, TASKBAR_H + 4)
         return
+    if overlay_at(mx, my):
+        return
+    close_menus()
     items = wm.context(mx, my)
     if items is None:
         wm.deactivate()
@@ -306,6 +312,8 @@ def right_down(mx, my):
 
 
 def mouse_up(mx, my):
+    if panel is not None:
+        panel.mouse_up() if hasattr(panel, 'mouse_up') else panel.hot.release()
     wm.mouse_up(mx, my)
     desktop.mouse_up(mx, my)
     if taskbar.pressed is not None:
@@ -318,7 +326,10 @@ def mouse_move(mx, my):
     global mouse
     mouse = (mx, my)
     player.aim = (mx, my)
+    if panel is not None:
+        panel.hot.move(mx, my)
     if player.mode == 'on':
+        start.hover = start.hit(mx, my) if start.contains(mx, my) else None
         return
     wm.mouse_move(mx, my)
     if wm.drag:
@@ -326,7 +337,7 @@ def mouse_move(mx, my):
         return
     if shell.menu:
         shell.menu.mouse_move(mx, my)
-    on_menu = start.contains(mx, my) or (shell.menu is not None and shell.menu.contains(mx, my))
+    on_menu = overlay_at(mx, my) or (shell.menu is not None and shell.menu.contains(mx, my))
     start.hover = start.hit(mx, my) if start.contains(mx, my) else None
     taskbar.hover = taskbar.hit(mx, my, wm) if not on_menu else None
     over_other = on_menu or taskbar.hover is not None or wm.hit(mx, my)[0] is not None
@@ -342,8 +353,7 @@ def switch_mode():
     textbox.set_focus(None)
     if player.mode == 'on':
         # 침투 모드에서는 마우스가 조준선이 된다: 열린 메뉴와 끌던 창을 놓는다
-        shell.close_menu()
-        start.open = False
+        close_menus()
         wm.drag = wm.pressed = None
         desktop.press, desktop.dragging = None, False
 
