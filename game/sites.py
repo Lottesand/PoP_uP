@@ -199,3 +199,152 @@ def naver_search(app, l, b, w, y, q):
         from browser import SITES as ALL
         gfx.text(next((p[1] for p in ALL[u][2] if p[0] == 'p'), '')[:50], l + 58, cy - 80, 13, INK)
         cy -= 104
+
+
+# ==================================================================== 네이버 카페
+def cafe(app, l, b, w, y, post):
+    top = y + app.tab.scroll
+    gfx.fill(l, b, w, y - b, WHITE)
+    gfx.fill(l, top - 96, w, 96, (28, 60, 46))
+    for i in range(24):                                     # 대문 그림: 도트 언덕
+        gfx.fill(l + i * w / 24, top - 96, w / 24 + 1, 14 + (i * 37 % 5) * 6, (40, 90, 66))
+    gfx.text('바탕화면 탈출 연구소', l + 40, top - 44, 28, WHITE, FONT_BOLD)
+    gfx.text('cafe.naver.com/popup', l + 42, top - 74, 12, (180, 215, 195))
+    app.links.append(((l + 36, top - 84, 330, 70), CAFE))
+    app.steps.append((l + 20, l + w - 20, top - 96))
+    side = 210 if w > 700 else 0
+    if side:
+        card(app, 'cafe-side', l + 20, top - 400, side - 30, 288)
+        gfx.text('회원 1,024명', l + 36, top - 138, 14, INK, FONT_BOLD)
+        gfx.text('매니저 운영자', l + 36, top - 162, 12, GRAY)
+        link(app, '카페 글쓰기', l + 36, top - 190, CAFE, 13, GREEN, True)
+        gfx.line(l + 30, top - 206, l + side - 20, top - 206, LINE)
+        for i, name in enumerate(('전체글보기', '공지사항', '질문과 답변', '공략 자랑', '자유 잡담', '중고 거래')):
+            link(app, name, l + 36, top - 228 - i * 28, CAFE, 13)
+    x0, width = l + side + 20, w - side - 50
+    if post in POSTS:
+        head, title, who, body, replies = POSTS[post]
+        gfx.text(head, x0, top - 124, 13, GREEN)
+        gfx.text(title, x0, top - 152, 21, INK, FONT_BOLD)
+        gfx.text('%s   조회 %d' % (who, 300 + int(post) * 77), x0, top - 180, 12, GRAY)
+        gfx.line(x0, top - 196, x0 + width, top - 196, LINE)
+        cy = top - 226
+        for ln in body:
+            gfx.text(ln, x0, cy, 15, INK)
+            cy -= 30
+        cy -= 20
+        card(app, 'cafe-like', x0, cy - 40, 120, 40)
+        gfx.text('좋아요 %d' % (len(title) * 3), x0 + 60, cy - 20, 13, CLOSE_RED, align='center')
+        cy -= 72
+        gfx.text('댓글 %d' % len(replies), x0, cy, 14, INK, FONT_BOLD)
+        cy -= 18
+        for i, r in enumerate(replies):
+            card(app, 'cafe-re:%d' % i, x0, cy - 50, width, 44)
+            gfx.circle(x0 + 24, cy - 28, 13, (222, 226, 230))
+            gfx.text(r, x0 + 50, cy - 28, 14, INK)
+            cy -= 54
+        link(app, '목록', x0, cy - 24, CAFE, 14, LINK)
+        return
+    gfx.text('전체글보기', x0, top - 126, 19, INK, FONT_BOLD)
+    gfx.fill(x0, top - 146, width, 2, INK)
+    app.steps.append((x0, x0 + width, top - 145))
+    for i, (k, (head, title, who, body, replies)) in enumerate(POSTS.items()):
+        cy = top - 170 - i * 44
+        gfx.text(head, x0 + 6, cy, 12, CLOSE_RED if k == '1' else GRAY)
+        tw = link(app, title, x0 + 60, cy, '%s/%s' % (CAFE, k), 15, INK, k == '1')
+        gfx.text('[%d]' % len(replies), x0 + 66 + tw, cy, 12, CLOSE_RED)
+        gfx.text(who, x0 + width - 10, cy, 12, GRAY, align='right')
+        gfx.line(x0, cy - 22, x0 + width, cy - 22, LINE)
+        uiblocks.add('cafe:' + k, x0, cy - 20, min(width, 420), 40)
+        if i % 2:
+            app.steps.append((x0, x0 + width * 0.55, cy - 22))
+
+
+# ==================================================================== 나무위키
+def namu(app, l, b, w, y, name):
+    top = y + app.tab.scroll
+    gfx.fill(l, b, w, y - b, (245, 245, 245))
+    gfx.fill(l, top - 50, w, 50, NAMU_GREEN)
+    gfx.text('나무위키', l + 30, top - 25, 19, WHITE, FONT_BOLD)
+    x = l + 150
+    for label in ('최근 변경', '최근 토론', '특수 기능'):
+        x += gfx.text(label, x, top - 25, 13, WHITE) + 24
+    gfx.fill(l + w - 220, top - 40, 196, 30, WHITE)
+    gfx.text('여기에서 검색', l + w - 208, top - 25, 13, GRAY)
+    uiblocks.add('namu-search', l + w - 220, top - 40, 196, 30)
+    app.steps.append((l + w - 220, l + w - 24, top - 10 if top <= y else y - 10))
+    width = min(860, w - 60)
+    x0 = l + 30
+    doc = DOCS.get(name)
+    ph = 110 if doc is None else 250 + sum(60 + 26 * sum(len(gfx.wrap(p, width - 60, 15, max_lines=4)) for p in ps)
+                                           for t, ps in doc[1])
+    card(app, 'namu-page', x0, top - 70 - ph, width, ph)
+    gfx.text(name.replace('_', ' '), x0 + 24, top - 104, 28, INK, FONT_BOLD)
+    if doc is None:
+        gfx.text('해당 문서를 찾을 수 없습니다.', x0 + 24, top - 146, 15, GRAY)
+        return
+    for i, label in enumerate(('편집', '토론', '역사')):
+        bx = x0 + width - 220 + i * 66
+        gfx.frame(bx, top - 118, 62, 30, (204, 204, 204))
+        gfx.text(label, bx + 31, top - 103, 13, INK, align='center')
+        uiblocks.add('namu-btn:' + label, bx, top - 118, 62, 30)
+    gfx.frame(x0 + 24, top - 164, width - 48, 30, (204, 204, 204))
+    gfx.text('분류: ' + doc[0], x0 + 36, top - 149, 13, LINK)
+    # 목차: 네모 상자 (발판)
+    th = 34 + 24 * len(doc[1])
+    gfx.fill(x0 + 24, top - 180 - th, 230, th, (250, 250, 250))
+    gfx.frame(x0 + 24, top - 180 - th, 230, th, (204, 204, 204))
+    app.steps.append((x0 + 24, x0 + 254, top - 180))
+    uiblocks.add('namu-toc', x0 + 24, top - 180 - th, 230, th)
+    gfx.text('목차', x0 + 40, top - 198, 15, INK, FONT_BOLD)
+    for i, (t, ps) in enumerate(doc[1]):
+        gfx.text('%d. %s' % (i + 1, t), x0 + 40, top - 226 - i * 24, 13, LINK)
+    cy = top - 206 - th
+    for i, (t, ps) in enumerate(doc[1]):
+        gfx.text('%d. %s' % (i + 1, t), x0 + 24, cy, 20, INK, FONT_BOLD)
+        gfx.line(x0 + 24, cy - 20, x0 + width - 24, cy - 20, (204, 204, 204))
+        if i % 2 == 0:
+            app.steps.append((x0 + 24 + i * 40, x0 + width * 0.6, cy - 20))
+        cy -= 40
+        for p in ps:
+            for ln in gfx.wrap(p, width - 60, 15, max_lines=4):
+                gfx.text(ln, x0 + 30, cy, 15, INK)
+                cy -= 26
+        cy -= 12
+    for other in DOCS:
+        if other != name:
+            x0 += link(app, other.replace('_', ' '), x0 + 24, cy, NAMU + other, 13, LINK) + 20
+
+
+# ==================================================================== 광고 팝업 (보스가 띄운다)
+ADS = [((255, 226, 89), (200, 30, 30), '축하합니다!', '100만 번째 방문자입니다'),
+       ((60, 20, 110), (255, 255, 255), '공룡이 근처에 있습니다', '지금 바로 확인하세요'),
+       ((20, 140, 90), (255, 255, 255), 'PC가 느려졌나요?', '탭을 999개 열어 보세요'),
+       ((230, 60, 120), (255, 255, 255), '무료 선인장 증정', '오늘 하루만')]
+
+
+class AdPopup(App):
+    """몇 초 뒤 스스로 닫히는 이상한 인터넷 창"""
+    group, icon = 'dialog', 'browser'
+    caption = ('close',)
+    resizable = taskbar = False
+    size = (320, 210)
+    LIFE = 5.0
+    made = 0
+
+    def __init__(self, x, y):
+        AdPopup.made += 1
+        self.key = 'ad#%d' % AdPopup.made
+        self.pos = (x, y)
+        self.bg, self.fg, self.head, self.body = ADS[AdPopup.made % len(ADS)]
+        self.title = self.head + ' - Chrome'
+        self.left = self.LIFE           # 남은 초: 띄운 보스가 줄인다
+
+    def draw(self, l, b, w, h, active):
+        blink = int(time.time() * 4) % 2
+        gfx.fill(l, b, w, h, self.bg)
+        gfx.frame(l + 6, b + 6, w - 12, h - 12, self.fg if blink else self.bg, 3)
+        gfx.text(self.head, l + w / 2, b + h - 56, 22, self.fg, FONT_BOLD, align='center')
+        gfx.text(self.body, l + w / 2, b + h - 92, 14, self.fg, align='center')
+        gfx.round_rect(l + w / 2 - 60, b + 24, 120, 36, 18, self.fg)
+        gfx.text('클릭!', l + w / 2, b + 42, 15, self.bg, FONT_BOLD, align='center')
