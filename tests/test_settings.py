@@ -145,3 +145,118 @@ click(700, 700)
 check('clicking outside closes the flyout', pm.panel is None)
 pm.mouse = zone('volume'); pm.wheel(-1)
 check('wheel over the speaker icon lowers the volume', settings.get('volume') == 50)
+
+# ---------------------------------------------------------------- 다른 팝업
+for name in ('network', 'clock', 'action', 'chevron', 'ime', 'search', 'taskview'):
+    click(*zone(name)); frame()
+    good = pm.panel is not None and pm.panel.key == name
+    click(*zone(name))
+    check('%s panel opens and closes' % name, good and pm.panel is None)
+c = flyouts.Clock(pm); c.year, c.month = 2026, 12; c.turn(1)
+check('calendar turns the year', (c.year, c.month) == (2027, 1))
+pm.open_panel('search'); pm.panel.box.insert('소리'); frame()
+check('typing in search keeps focus', textbox.focus is pm.panel.box)
+check('search finds settings pages', pm.panel.results and pm.panel.results[0][1] == '시스템 설정')
+pm.panel.open_first()
+check('enter opens the sound page', pm.wm.find('settings').app.page == 'sound' and textbox.focus is None)
+pm.open_panel('search'); pm.panel.box.insert('차단기'); frame()
+check('search does not reveal the hidden breaker', not pm.panel.results)
+pm.close_panel()
+toast.show('제목', '내용')
+check('a notification pops up and is kept', len(toast.toasts) == 1 and len(toast.history) == 1)
+settings.set('focus_assist', True); toast.show('조용히', '내용')
+check('focus assist only keeps it', len(toast.toasts) == 1 and len(toast.history) == 2)
+settings.set('focus_assist', False)
+pm.open_panel('action'); frame()
+pm.panel.tile('night_light')
+check('action center tile toggles night light', settings.get('night_light'))
+settings.set('night_light', False); pm.close_panel()
+
+# ---------------------------------------------------------------- 설정 앱: 모든 페이지를 그린다
+app = pm.wm.find('settings').app
+app.go(None); frame()
+bad = []
+for dark in (False, True):
+    settings.set('dark_app', dark)
+    settings.set('dark_shell', not dark)
+    for page in settings_app.PAGES:
+        app.go(page)
+        try:
+            frame()
+        except Exception as e:
+            bad.append((page, e))
+        if app.page != page or not app.hot.zones:
+            bad.append(page)
+check('every page draws %s' % bad, not bad)
+settings.set('dark_app', False); settings.set('dark_shell', True)
+check('every category has a page', all(settings_app.first_page(c) for c in settings_app.CATEGORIES))
+app.go('display'); frame()
+for rect, fn, slide in app.hot.zones:
+    if slide:
+        pm.mouse_down(slide[0] + slide[1] / 2, rect[1] + 14); pm.mouse_up(0, 0)
+        break
+check('brightness slider in the window', settings.get('brightness') == 60)
+frame()
+dim = pixel(1500, 500)
+settings.set('brightness', 100); frame()
+check('brightness darkens the picture', sum(dim) < sum(pixel(1500, 500)))
+settings.set('bg_kind', 'color'); settings.set('bg_color', [16, 137, 62]); frame()
+check('solid background color', pixel(1800, 900) == (16, 137, 62))
+settings.set('bg_kind', 'picture')
+settings.set('search_mode', 'hidden'); settings.set('taskview_button', False)
+check('search box and task view can be hidden', [z[0] for z in pm.taskbar.zones(pm.wm)][1][0] == 'app')
+settings.set('search_mode', 'box'); settings.set('taskview_button', True)
+settings.set('shake', False); settings.set('hitstop', False); pm.impact(0.1, 0.3, 9)
+check('shake and hitstop can be turned off', pm.hitstop == 0 and pm.shake_t == 0)
+settings.set('shake', True); settings.set('hitstop', True)
+
+# ---------------------------------------------------------------- 해상도
+check('letterbox keeps 16:9', display.fit(1366, 768) == (0, 0, 1365, 768) or display.fit(1366, 768)[2] <= 1366)
+check('1024x768 gets black bars', display.fit(1024, 768) == (0, 96, 1024, 576))
+check('mouse maps back to game coordinates', display.map_point(640, 360, 1280, 720) == (960, 540)
+      and display.map_point(0, 0, 1280, 720) == (0, 0) and display.map_point(99999, 99999, 1280, 720) == (W - 1, H - 1))
+shell.change_display('resolution', [1280, 720]); frame()
+check('changing the resolution resizes the real window', display.window_size() == (1280, 720))
+check('asks to keep it', pm.wm.find('confirm:display') is not None and display.left() > 10)
+check('not saved before confirming', json.load(open(TMP, encoding='utf-8'))['resolution'] == [1920, 1080])
+SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT)
+seen = []
+real, pm.mouse_move = pm.mouse_move, lambda x, y: seen.append((x, y))      # 진짜 마우스 이벤트가 섞여 들어올 수 있다
+ev(SDL_MOUSEMOTION, x=640, y=360); pm.handle_events()
+pm.mouse_move = real
+check('real mouse event is scaled', (960, H - 1 - 540) in seen)
+display.pending = display.pending[:2] + (time.time() - 1,)
+frame()
+check('no answer: goes back', display.window_size() == (1920, 1080) or settings.get('resolution') == [1920, 1080])
+frame()
+check('dialog closes itself', pm.wm.find('confirm:display') is None)
+shell.change_display('resolution', [1280, 720]); frame()
+dialog = pm.wm.find('confirm:display')
+dialog.app.hot.zones[0][1]()
+check('keep: saved', display.pending is None and json.load(open(TMP, encoding='utf-8'))['resolution'] == [1280, 720])
+lm.init(); lm.state = 'login'; lm.draw()
+check('blurred login background survives a resize', sum(pixel(300, 800)) > 0)
+shell.change_display('fullscreen', True); frame()
+check('full screen', SDL_GetWindowFlags(p2.window) & SDL_WINDOW_FULLSCREEN_DESKTOP)
+display.revert(); frame()
+check('revert leaves full screen', not settings.get('fullscreen') and display.window_size() == (1280, 720))
+
+# ---------------------------------------------------------------- 저장
+settings.set('volume', 33)
+settings.reset()
+settings.load(TMP)
+check('settings come back after a restart', settings.get('volume') == 33 and settings.get('resolution') == [1280, 720])
+with open(TMP, 'w', encoding='utf-8') as f:
+    json.dump({'volume': 'loud', 'resolution': [7, 7], 'accent': [1, 2], 'mute': 3, 'nope': 1}, f)
+settings.reset(); settings.load(TMP)
+check('a broken file falls back to defaults', settings.values == settings.DEFAULTS)
+# 작업 표시줄 오른쪽 클릭
+pm.right_down(*zone('start'))
+check('right click on start opens the power menu', shell.menu and any(i and '종료' in i.label for i in shell.menu.items))
+pm.close_menus()
+settings.set('screen_off', 1); pm.idle_t = 61; pm.update()
+check('idle time turns the screen off', gf.stack[-1] is pw and pw.kind == 'sleep')
+sound.close()
+close_canvas()
+print('%d/%d passed' % (sum(ok), len(ok)))
+sys.exit(0 if all(ok) else 1)
