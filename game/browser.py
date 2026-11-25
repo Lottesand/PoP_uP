@@ -8,6 +8,7 @@ import uiblocks
 import textbox
 import apps
 import game_framework
+import sites
 from apps import App, draw_dino, G_BACK, G_FWD, G_REFRESH, G_SEARCH
 from context_menu import Item
 from config import *
@@ -79,6 +80,8 @@ SITES = {
     YT: ('YouTube', '유튜브 youtube 동영상 영상', [('p', '동영상을 보고 공유하고 업로드하세요.')]),
 }
 
+SITES.update(sites.SITES)               # 네이버 · 네이버 카페 · 나무위키
+
 # 유튜브 영상: (id, 제목, 채널, 그림, 길이(초), 조회수, 올린 때)
 VIDEOS = [
     ('v1', '바탕화면 탈출 1편 - 포인터 첫 실황', '포인터TV', 'pointer', 754, '조회수 3.4만회', '2일 전'),
@@ -113,6 +116,8 @@ def page_of(url):
     if url.startswith(YT + '/watch?v='):
         v = VIDEO.get(url.split('=', 1)[1])
         return (v[1] + ' - YouTube') if v else 'YouTube', None
+    if sites.owns(url) and sites.title_of(url):
+        return sites.title_of(url), None
     if url in SITES:
         title, keys, body = SITES[url]
         return title, body
@@ -207,6 +212,8 @@ class Tab:
         self.scroll = 0
         self.video_t = 0.0             # 보고 있는 영상 위치 (초)
         self.playing = False
+        self.boss = False              # 보스가 연 탭
+        self.born = 0.0
 
 
 class Browser(App):
@@ -224,6 +231,8 @@ class Browser(App):
         self.address = textbox.TextBox(self, [''], on_enter=lambda s: self.go(normalize(s)))
         self.search = textbox.TextBox(self, [''], on_enter=self.google)
         self.ysearch = textbox.TextBox(self, [''], on_enter=self.youtube)
+        self.nsearch = textbox.TextBox(self, [''], on_enter=self.naver)
+        self.nsearch_rect = (0, 0, 0, 0)
         self.buttons, self.links, self.tab_rects = {}, [], []
         self.omnibox = self.search_rect = self.ysearch_rect = self.new_tab_rect = self.menu_rect = (0, 0, 0, 0)
         self.player_rect = (0, 0, 0, 0)
@@ -330,6 +339,10 @@ class Browser(App):
         if q.strip():
             self.go(YT + '/results?search_query=' + quote(q.strip()))
 
+    def naver(self, q):
+        if q.strip():
+            self.go(sites.NAVER + '/search?q=' + quote(q.strip()))
+
     def go_back(self):
         if self.tab.back:
             self.tab.fwd.append(self.tab.url)
@@ -380,6 +393,9 @@ class Browser(App):
         if inside(self.ysearch_rect):
             textbox.set_focus(self.ysearch)
             return
+        if inside(self.nsearch_rect):
+            textbox.set_focus(self.nsearch)
+            return
         if inside(self.player_rect):
             self.tab.playing = not self.tab.playing
             return
@@ -408,7 +424,7 @@ class Browser(App):
         y = top - TAB_H - BAR_H
         self.draw_toolbar(l, y, w)
         self.links = []
-        self.search_rect = self.ysearch_rect = self.player_rect = (0, 0, 0, 0)
+        self.search_rect = self.ysearch_rect = self.player_rect = self.nsearch_rect = (0, 0, 0, 0)
         self.content = (l, b, w, y - b)
         self.steps = []
         gfx.push_clip(l, b, w, y - b)
@@ -424,15 +440,21 @@ class Browser(App):
             self.draw_youtube_home(l, b, w, y, q)
         elif url.startswith(YT + '/watch?v='):
             self.draw_youtube_watch(l, b, w, y, url.split('=', 1)[1])
+        elif sites.owns(url) and sites.title_of(url):
+            sites.draw(self, l, b, w, y)
         else:
             self.draw_page(l, b, w, y)
         gfx.pop_clip()
+        # 스크롤로 페이지 밖에 나간 발판은 밟을 수 없다
+        self.steps = [(max(x0, l), min(x1, l + w), sy) for x0, x1, sy in self.steps if b < sy < y - 20]
 
     def favicon(self, url, x, cy):
         if not self.online:
             gfx.icon('browser', 16, x, cy - 8)
         elif url.startswith(HOME):
             gfx.text('G', x + 8, cy, 14, (66, 133, 244), FONT_BOLD, align='center')
+        elif sites.owns(url):
+            sites.favicon(url, x, cy)
         elif url.startswith(YT):
             gfx.round_rect(x, cy - 6, 17, 12, 3, YT_RED)
             gfx.play_triangle(x + 9, cy, 6, WHITE)
@@ -453,6 +475,8 @@ class Browser(App):
             elif i + 1 != self.active and i + 1 < n:
                 gfx.fill(x + tw - 1, top - TAB_H + 9, 1, 16, (160, 164, 170))
             cy = top - TAB_H + 15
+            if tab.boss:                    # 보스가 연 탭은 빨간 줄
+                gfx.fill(x + 8, top - TAB_H, tw - 16, 3, (234, 67, 53))
             self.favicon(tab.url, x + 12, cy)
             title = self.title_of(tab)
             room = tw - 64
@@ -584,8 +608,8 @@ class Browser(App):
         x += gfx.text('Google 제공 서비스:  ', x, cy - 210, 13, (77, 81, 86))
         gfx.text('English', x, cy - 210, 13, BLUE_LINK)
         # 바로가기: 유튜브 · 탈출 가이드 · 위키 · 버그 신고
-        shortcuts = ((YT, 'YouTube'), ('escape.guide', '탈출 가이드'), ('pop.up/wiki/포인터', 'PoP_uP 위키'),
-                     ('bug.report', '버그 신고'), (None, '바로가기 추가'))
+        shortcuts = ((YT, 'YouTube'), (sites.NAVER, '네이버'), (sites.CAFE, '네이버 카페'),
+                     (sites.NAMU + '크롬_공룡', '나무위키'), ('escape.guide', '탈출 가이드'), ('bug.report', '버그 신고'))
         sx = cx - len(shortcuts) * 56
         for i, (u, label) in enumerate(shortcuts):
             bx, by = sx + i * 112 + 16, cy - 330
@@ -633,14 +657,14 @@ class Browser(App):
                 self.links.append(((x - 4, top - 106, tw + 8, 30), YT + '/results?search_query=' + quote(q)))
             x += tw + 30
         gfx.line(l, top - 108, l + w, top - 108, (235, 235, 235))
-        sites = search_sites(q)
+        found = search_sites(q)
         videos = search_videos(q)
         x0, width = l + 180, min(650, w - 220)
-        gfx.text('검색결과 약 %d개 (0.%02d초)' % (len(sites) + len(videos), 20 + len(q) % 60), x0, top - 132,
+        gfx.text('검색결과 약 %d개 (0.%02d초)' % (len(found) + len(videos), 20 + len(q) % 60), x0, top - 132,
                  13, (112, 117, 122))
         cy = top - 172
-        for k, hit in enumerate(sites + [None]):
-            if k == min(1, len(sites)) and videos:
+        for k, hit in enumerate(found + [None]):
+            if k == min(1, len(found)) and videos:
                 cy = self.video_block(videos, x0, cy)
             if hit is None:
                 break
@@ -650,6 +674,7 @@ class Browser(App):
             gfx.text(name[:1].upper(), x0 + 13, cy, 12, (95, 99, 104), FONT_BOLD, align='center')
             gfx.text(name, x0 + 34, cy + 8, 14, DARK)
             gfx.text('https://' + u.replace('/', ' › '), x0 + 34, cy - 10, 12, GRAY)
+            self.steps.append((x0, x0 + width * 0.6, cy - 26))
             cy -= 40
             tw = gfx.text(t, x0, cy, 20, BLUE_LINK)
             self.links.append(((x0, cy - 14, tw, 28), u))
@@ -659,7 +684,7 @@ class Browser(App):
                 gfx.text(ln, x0, cy, 14, GRAY)
                 cy -= 22
             cy -= 22
-        if not sites and not videos:
+        if not found and not videos:
             gfx.text("'%s'에 대한 검색결과가 없습니다." % q, x0, cy, 15, DARK)
             gfx.text('검색어의 철자가 정확한지 확인하거나 다른 검색어를 입력해 보세요.', x0, cy - 30, 14, GRAY)
 
@@ -729,6 +754,7 @@ class Browser(App):
         y = top - th - 22 - len(lines) * 22
         gfx.text(v[2], x + 46, y - 2, 13, YT_GRAY)
         gfx.text('%s · %s' % (v[5], v[6]), x + 46, y - 22, 13, YT_GRAY)
+        self.steps.append((x, x + cw, top))
         self.links.append(((x, top - th - 100, cw, th + 100), YT + '/watch?v=' + v[0]))
 
     def draw_youtube_home(self, l, b, w, y, q):
@@ -784,6 +810,7 @@ class Browser(App):
                 gfx.text('%s · %s' % (v[5], v[6]), tx, cy - 40, 12, YT_GRAY)
                 self.avatar(v, tx + 12, cy - 68, 12)
                 gfx.text(v[2], tx + 32, cy - 68, 12, YT_GRAY)
+                self.steps.append((x0, x0 + tw_, cy))
                 self.links.append(((x0, cy - th, w - side - 32, th), YT + '/watch?v=' + v[0]))
                 cy -= th + 16
 
@@ -817,6 +844,9 @@ class Browser(App):
         self.links.append(((px + 14, pt - ph + 2, 34, 32), lambda: setattr(tab, 'playing', not tab.playing)))
         gfx.text('%s / %s' % (clock(tab.video_t), clock(v[4])), px + 56, pt - ph + 18, 13, WHITE)
         # 제목 · 채널 · 버튼
+        self.steps.append((px, px + pw * 0.4, pt - ph))
+        self.steps.append((px + pw * 0.62, px + pw, pt - ph * 0.55))
+        gfx.fill(px + pw * 0.62, pt - ph * 0.55 - 6, pw * 0.38, 6, (255, 255, 255, 60))
         cy = pt - ph - 30
         gfx.text(v[1], px, cy, 20, YT_TEXT, FONT_BOLD)
         cy -= 46
@@ -854,6 +884,7 @@ class Browser(App):
                     gfx.text(ln, rx + 178, ry - 12 - j * 20, 14, YT_TEXT, FONT_BOLD)
                 gfx.text(o[2], rx + 178, ry - 58, 12, YT_GRAY)
                 gfx.text('%s · %s' % (o[5], o[6]), rx + 178, ry - 76, 12, YT_GRAY)
+                self.steps.append((rx, rx + 168, ry))
                 self.links.append(((rx, ry - 94, side, 94), YT + '/watch?v=' + o[0]))
                 ry -= 104
 
