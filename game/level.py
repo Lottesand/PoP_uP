@@ -207,7 +207,7 @@ class Section:
         fs.TRASH.locked = True                    # 블랙홀을 잡을 때까지 휴지통은 잠긴다
         game.monsters.extend(KINDS[k](fs.WEB, rx, 0.0) for k, rx in WEB_WAVE)
         self.save_checkpoint(game)
-        toast.show('구간 2: 웹 브라우저', 'Chrome 안에 버그가 숨어들었습니다.', 'Chrome을 열고 창을 부수고 들어가세요.',
+        toast.show('구간 2: 웹 브라우저', 'Chrome 안에 버그가 숨어들었습니다.', 'Chrome의 구글 검색창을 건드리면 무언가 나올지도...',
                    icon='browser')
 
     def update_web(self, game):
@@ -215,10 +215,27 @@ class Section:
         if self.dino is None:
             wave = [m for m in game.monsters if m.folder is fs.WEB and not m.dead]
             win = level_window(fs.WEB, game.wm)
-            if not wave and win is not None and p.win is win:
+            inside = p.win is not None and getattr(p.win.app, 'node', None) is fs.WEB
+            if inside and not wave:
+                self.ambush(game, p.win)
+            elif inside and self.near_search(p):
+                self.ambush(game, p.win)        # 잔몹이 남아 있어도 검색창을 건드리면 튀어나온다
+            elif win is not None and self.clicked_search(win.app):
                 self.ambush(game, win)
         elif self.dino.dead:
+            self.dino.cleanup(game)
             self.clear_web(game)
+
+    @staticmethod
+    def near_search(p):
+        """창 안 포인터가 검색창에 닿았는가"""
+        l, b, w, h = p.win.app.search_rect
+        return w > 0 and p.x < l + w and p.x + 48 > l and p.y < b + h + 12 and p.y + 64 > b
+
+    @staticmethod
+    def clicked_search(app):
+        import textbox
+        return app.search_rect[2] > 0 and textbox.focus is app.search
 
     def ambush(self, game, win):
         """웨이브를 다 잡으면 구글 검색창 뒤에서 크롬 공룡이 튀어나온다"""
