@@ -1169,25 +1169,97 @@ class Blackhole(Monster):
         self.resize()
         self.rx = min(max(self.rx, 0), max(0, w - self.w))
         self.ry = min(max(self.ry, 0), max(0, h - self.h))
-        if self.phase == 1 and self.hp <= self.max_hp // 2:
-            self.phase = 2
-            game.effects.append(Popup(self.win, *self.center(), '역회전!', (160, 90, 255), 26))
+        self.check_phase(game)
         direction = -1 if self.phase == 2 else 1
-        self.spin += dt * (5 if self.state == 'suck' else 1.5) * direction
+        self.spin += dt * (5 if self.state == 'suck' else 1.5) * direction * (1.6 if self.phase == 3 else 1)
         self.core_cd = max(0.0, self.core_cd - dt)
         self.timer -= dt
         if self.timer <= 0:
             self.step = (self.step + 1) % len(self.CYCLE)
             self.state, self.timer = self.CYCLE[self.step]
+            if self.state == 'suck':
+                sound.play('hum')
             if self.state == 'shards':
-                n = 16 if self.phase == 2 else 8
-                cx, cy = self.center()
-                for i in range(n):
-                    a = self.spin + i * math.pi * 2 / n
-                    game.bullets.append(Shard(self.win, cx, cy, a))
+                self.burst(game)
                 self.state, self.timer = 'rest', 0.3
-        if self.state == 'suck':
+            elif self.state == 'rest' and self.step == 1:
+                self.throw_zips(game)
+        self.eat_t -= dt
+        if self.eat_t <= 0 and self.frenzy is None:
+            self.eat_t = random.uniform(*self.EAT[self.phase])
+            if self.phase >= 2 and random.random() < 0.45:
+                self.eat_button(game) or self.eat_one(game)
+            else:
+                self.eat_one(game) or (self.phase >= 2 and self.eat_button(game))
+        if self.phase == 3:
+            self.rampage(dt, game)
+        if self.state == 'suck' and self.frenzy is None:
             self.suck(dt, game)
+        elif self.state != 'suck' and self.frenzy is None:
+            self.throw_t -= dt
+            if self.throw_t <= 0:
+                self.throw_t = self.THROW[self.phase]
+                self.throw_loot(game)
+        self.raid_folders(dt, game)
+        if self.phase == 3:
+            self.shake_t -= dt
+            if self.shake_t <= 0:
+                self.shake_t = 0.9
+                game.impact(0.0, 0.25, 4)
+
+    def check_phase(self, game):
+        want = 3 if self.hp <= self.max_hp * 0.15 else 2 if self.hp <= self.max_hp // 2 else 1
+        if want <= self.phase:
+            return
+        self.phase = want
+        cx, cy = self.center()
+        c = self.PALETTES[want][2]
+        game.impact(0.12, 0.7, 12)
+        game.effects.append(Flash(self.win, WHITE, 0.5))
+        for i in range(4):
+            game.effects.append(Ring(self.win, cx, cy, 60 + i * 70, c))
+        game.effects.append(Spark(self.win, cx, cy, c, 20))
+        sound.play('boom')
+        if want == 2:
+            game.effects.append(Popup(self.win, cx, cy + 90, '역회전! 윈도우를 집어삼킨다', c, 24))
+            game.section.hint('hole2', '블랙홀이 폴더를 뒤지기 시작했다',
+                              '사진 · 문서 · 다운로드 같은 뻔한 폴더와 열어 둔 폴더 창의 그림을 훔칩니다.',
+                              '그림은 직접 만든 폴더 안에 넣어 두면 안전합니다.')
+        else:
+            game.effects.append(Popup(self.win, cx, cy + 90, '붕괴 직전!', c, 30))
+
+    # ---------------------------------------------------------------- 창 안 공격
+    def burst(self, game):
+        cx, cy = self.center()
+        n = {1: 8, 2: 16, 3: 24}[self.phase]
+        for i in range(n):
+            a = self.spin + i * math.pi * 2 / n
+            game.bullets.append(Shard(self.win, cx, cy, a))
+        game.effects.append(Ring(self.win, cx, cy, self.w * 0.8, self.PALETTES[self.phase][2]))
+        sound.play('shoot')
+
+    def throw_zips(self, game):
+        p = game.player
+        cx, cy = self.center()
+        for i in range(self.ZIPS[self.phase]):
+            tx = p.center()[0] + random.uniform(-160, 160) if p.win is self.win else cx + random.uniform(-300, 300)
+            game.bullets.append(ZipBomb(self.win, cx, cy, (tx - cx) / 0.9, 620 + i * 90))
+        if self.ZIPS[self.phase]:
+            sound.play('throw')
+
+    def throw_loot(self, game):
+        """삼킨 그림 · 아이콘을 포인터에게 던진다 (3페이즈는 부채꼴로 세 개)"""
+        p = game.player
+        if p.win is not self.win or p.dead or (not self.stomach and not self.mass):
+            return
+        cx, cy = self.center()
+        a = math.atan2(p.center()[1] - cy, p.center()[0] - cx)
+        for d in ((-0.25, 0, 0.25) if self.phase == 3 else (0,)):
+            node = random.choice(self.stomach) if self.stomach else None
+            pic = getattr(node, 'picture', None) if node else None
+            icon = node.icon if node else random.choice(('text_file', 'image_file', 'folder', 'exe'))
+            game.bullets.append(ItemShot(self.win, cx, cy, a + d, icon, pic))
+        sound.play('throw')
 
     def suck(self, dt, game):
         cx, cy = self.center()
