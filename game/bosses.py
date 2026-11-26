@@ -1264,12 +1264,13 @@ class Blackhole(Monster):
     def suck(self, dt, game):
         cx, cy = self.center()
         p = game.player
+        force = self.PULL * (1 + min(0.4, self.mass * 0.015)) * (1.3 if self.phase == 3 else 1)
         if p.win is self.win and not p.dead:
             px, py = p.center()
             d = math.hypot(cx - px, cy - py) or 1
             k = min(1.0, max(0.3, 1 - d / 900))
-            p.pull = ((cx - px) / d * self.PULL * k, (cy - py) / d * self.PULL * k)
-            if d < self.CORE and self.core_cd <= 0 and not p.ladder:
+            p.pull = ((cx - px) / d * force * k, (cy - py) / d * force * k)
+            if d < self.CORE * self.scale and self.core_cd <= 0 and not p.ladder:
                 self.core_cd = 0.5
                 game.hurt_player(self.CORE_DAMAGE, cx)
         for m in game.monsters:
@@ -1278,10 +1279,347 @@ class Blackhole(Monster):
                 d = math.hypot(cx - mx, cy - my) or 1
                 m.rx += (cx - mx) / d * 55 * dt
                 m.ry += (cy - my) / d * 55 * dt
-                if d < 50:
+                if d < 50 * self.scale:
                     m.dead = True       # 빨려 들어갔다
                     self.hp = min(self.max_hp, self.hp + 100)
+                    self.feed(5)
+                    game.effects.append(Flash(self.win, (0, 120, 215), 0.6, True))
                     game.effects.append(Popup(self.win, cx, cy + 70, '%s 흡수 +100' % m.name, (160, 90, 255), 20))
+                    sound.play('bsod')
+        self.streak_t -= dt
+        if self.streak_t <= 0:                  # 화면 곳곳에서 빛줄기가 이 창으로 빨려 든다
+            self.streak_t = 0.05
+            c = self.PALETTES[self.phase]
+            x, y = random.choice(((random.uniform(0, W), H), (random.uniform(0, W), TASKBAR_H),
+                                  (0, random.uniform(TASKBAR_H, H)), (W, random.uniform(TASKBAR_H, H))))
+            game.effects.append(Streak(self, x, y, random.choice(c)))
+        self.icon_t -= dt
+        if self.icon_t <= 0:
+            self.icon_t = 0.35
+            self.pull_icons(game)
+        if self.phase >= 2:
+            self.pull_windows(dt, game)
+
+    # ---------------------------------------------------------------- 윈도우 전체를 빨아들인다
+    def where_on_screen(self, node, game):
+        """그 파일이 지금 화면 어디에 보이는가 (바탕 화면 칸 · 열린 폴더 창). 안 보이면 None"""
+        import desktop
+        if node.parent is fs.DESKTOP_FOLDER and node.pos is not None:
+            l, b, w, h = desktop.cell_rect(*node.pos)
+            return l + w / 2, b + h - 30
+        for win in game.wm.visible():
+            for n, (l, b, w, h) in getattr(win.app, 'items', []):
+                if n is node and getattr(win.app, 'node', None) is node.parent:
+                    return l + w / 2, b + h / 2
+        return None
+
+    def reachable(self, game):
+        """찾아낼 수 있는 그림 파일: 바탕 화면, 뻔한 폴더, 지금 열려 있는 폴더 창 (직접 만든 폴더 속은 못 찾는다)"""
+        folders = [fs.DESKTOP_FOLDER] + self.obvious()
+        for win in game.wm.visible():
+            node = getattr(win.app, 'node', None)
+            if getattr(win.app, 'group', '') == 'explorer' and node is not None and node not in folders:
+                folders.append(node)
+        found = [n for f in folders for n in f.children if getattr(n, 'picture', None) is not None]
+        return found + [n for n in fs.DESKTOP_FOLDER.children if n not in found and not self.hiding_place(n)]
+
+    @staticmethod
+    def hiding_place(node):
+        """직접 만든 폴더는 숨는 곳이라 삼키지 않는다"""
+        return node.kind == fs.FOLDER and getattr(node, 'mine', False)
+
+    @staticmethod
+    def obvious():
+        return [fs.PICTURES, fs.DOWNLOADS, fs.DOCUMENTS] + [n for n in fs.DOCUMENTS.children if n.kind == fs.FOLDER
+                                                             and n.name != '숨겨진 폴더']
+
+    def eat_one(self, game, life=1.2):
+        """보이는 그림 · 바탕 화면 아이콘 하나를 빨아들인다. 휴지통은 두 번째 안에 꼭 먹는다. 삼켰으면 True"""
+        seen = [(n, self.where_on_screen(n, game)) for n in self.reachable(game)]
+        seen = [(n, xy) for n, xy in seen if xy is not None]
+        if not seen:
+            return False
+        trash = [s for s in seen if s[0].resolve() is fs.TRASH]
+        node, (x, y) = trash[0] if trash and (self.ate >= 1 or random.random() < 0.4) else random.choice(seen)
+        self.ate += 1
+        self.swallow(node, game)
+        pic = getattr(node, 'picture', None)
+        d = Debris(self, x, y, node.icon, life, picture=pic)
+        d.arrive = lambda: self.feed(2 if pic is not None else 1)
+        game.effects.append(d)
+        sound.play('grab')
+        if node.resolve() is fs.TRASH:
+            game.effects.append(Popup(self.win, *self.center(), '휴지통 흡수!', (200, 160, 255), 22))
+        return True
+
+    eat_picture = eat_one
+
+    # ---------------------------------------------------------------- 3페이즈: 뱉다가 삼키다가
+    def rampage(self, dt, game):
+        """붕괴 직전: 삼킨 것을 마구 뱉어 바탕 화면에 흩뿌렸다가 다시 마구 빨아들인다"""
+        if self.frenzy is None:
+            self.frenzy_t = getattr(self, 'frenzy_t', 2.5) - dt
+            if self.frenzy_t <= 0:
+                self.frenzy = ('spew', random.uniform(0.7, 1.2))
+                self.frenzy_n = 6                       # 뱉기 · 삼키기를 번갈아 여섯 번
+                self.tick = 0.0
+            return
+        mode, left = self.frenzy
+        left -= dt
+        self.tick -= dt
+        cx, cy = self.center()
+        p = game.player
+        if p.win is self.win and not p.dead:            # 뱉을 땐 밀어내고 삼킬 땐 끌어당긴다
+            px, py = p.center()
+            d = math.hypot(cx - px, cy - py) or 1
+            k = 0.8 if mode == 'spew' else 1.1
+            sign = -1 if mode == 'spew' else 1
+            p.pull = (sign * (cx - px) / d * self.PULL * k, sign * (cy - py) / d * self.PULL * k)
+        if self.tick <= 0:
+            if mode == 'spew':
+                self.tick = 0.14
+                if self.stomach:
+                    node = random.choice(self.stomach)
+                    self.stomach.remove(node)
+                    self.spit(node, cx, cy, game, desktop_only=True, life=random.uniform(0.5, 0.8))
+                a = random.uniform(0, math.pi * 2)
+                game.bullets.append(Shard(self.win, cx, cy, a))
+            else:
+                self.tick = 0.18
+                self.eat_one(game, life=0.55)
+            c = self.PALETTES[3][2 if mode == 'spew' else 1]
+            game.effects.append(Ring(self.win, cx, cy, self.w * (1.1 if mode == 'spew' else 0.6), c))
+        if left <= 0:
+            self.frenzy_n -= 1
+            if self.frenzy_n <= 0:
+                self.frenzy = None
+                self.frenzy_t = random.uniform(3.0, 5.0)
+            else:
+                nxt = 'gulp' if mode == 'spew' else 'spew'
+                self.frenzy = (nxt, random.uniform(0.6, 1.1))
+                game.impact(0.0, 0.3, 7)
+                sound.play('boom' if nxt == 'spew' else 'hum')
+                game.effects.append(Popup(self.win, cx, cy + 90, '퉤!' if nxt == 'spew' else '후루룩!',
+                                          self.PALETTES[3][2], 26))
+        else:
+            self.frenzy = (mode, left)
+
+    def swallow(self, node, game):
+        if node.parent is not None:
+            node.parent.remove(node)
+        node.pos = None
+        self.stomach.append(node)
+        dk = game.desktop
+        if dk.selected is node:
+            dk.selected = None
+        dk.picked = [n for n in dk.picked if n is not node]
+        if dk.press and dk.press[0] is node:
+            dk.press, dk.dragging = None, False
+
+    def eat_button(self, game):
+        """작업 표시줄 단추나 다른 창의 제목 표시줄 단추를 뜯어 간다 (시작 단추는 남긴다)"""
+        bar = game.taskbar
+        bar_left = [(name, x, w) for name, x, w in bar.zones(game.wm)
+                    if name not in ('start', 'desktop') and name not in bar.eaten]
+        caps = [(win, name, (bl, bb, bw, bh)) for win in game.wm.visible() if win is not self.win
+                for name, bl, bb, bw, bh in win.caption_buttons() if name not in win.torn]
+        if self.phase < 2 or not (bar_left or caps):
+            return False
+        if caps and (not bar_left or random.random() < 0.35):
+            win, name, (bl, bb, bw, bh) = random.choice(caps)
+            win.torn[name] = 1e9                        # 쓰러뜨릴 때까지 돌아오지 않는다
+            self.taken_caps.append((win, name))
+            x, y, icon = bl + bw / 2, bb + bh / 2, 'exe'
+        else:
+            name, x0, w = random.choice(bar_left)
+            bar.eaten.add(name)
+            self.taken_bar.append(name)
+            x, y = x0 + w / 2, TASKBAR_H / 2
+            icon = bar.icon_of(name)
+        d = Debris(self, x, y, icon, 1.0)
+        d.arrive = lambda: self.feed(1)
+        game.effects.append(d)
+        sound.play('crack')
+        return True
+
+    def pull_icons(self, game):
+        """바탕 화면의 프로그램 · 파일 아이콘이 이 창으로 끌려오다 창에 막혀 둘레에 몰린다"""
+        import desktop as dk
+        l, b, w, h = self.win.rect()
+        blocked = lambda c: _touch(dk.cell_rect(*c), (l, b, w, h))
+        icons = [n for n in fs.DESKTOP_FOLDER.children if n.pos is not None and getattr(n, 'picture', None) is None
+                 and not self.hiding_place(n)]
+        used = {n.pos for n in icons} | {n.pos for n in fs.DESKTOP_FOLDER.children if n.pos is not None}
+        hx, hy = self.center()
+        for n in icons:
+            col, row = n.pos
+            if blocked((col, row)):
+                continue
+            cl, cb, cw, ch = dk.cell_rect(col, row)
+            dx, dy = hx - (cl + cw / 2), hy - (cb + ch / 2)
+            steps = []
+            if abs(dx) > cw * 0.6:
+                steps.append((col + (1 if dx > 0 else -1), row))
+            if abs(dy) > ch * 0.6:
+                steps.append((col, row + (1 if dy < 0 else -1)))         # 행은 위에서 아래로 는다
+            for c in steps:
+                if 0 <= c[0] < dk.COLS and 0 <= c[1] < dk.ROWS and c not in used and not blocked(c):
+                    used.discard(n.pos)
+                    n.pos = c
+                    used.add(c)
+                    break
+
+    def pull_windows(self, dt, game):
+        """2페이즈부터: 다른 창들이 이 창 쪽으로 끌려와 부서지며 먹힌다"""
+        hx, hy = self.center()
+        speed = 70 if self.phase == 2 else 140
+        wm = game.wm
+        for win in list(wm.visible()):
+            if win is self.win or win.state != 'normal' or win in self.eaten or (self.raid and win is self.raid[0]):
+                continue
+            l, b, w, h = win.rect()
+            cx, cy = l + w / 2, b + h / 2
+            d = math.hypot(hx - cx, hy - cy) or 1
+            if win not in self.orig:
+                self.orig[win] = (win.x, win.y)
+                self.behind(win, wm)
+            win.x += (hx - cx) / d * speed * dt
+            win.y += (hy - cy) / d * speed * dt
+            if random.random() < dt * 2:
+                win.cracks.append((random.uniform(0, w), random.uniform(0, h)))
+                win.crack_t = CRACK_HEAL
+            if d < 160:
+                self.eat_window(win, game)
+
+    def behind(self, win, wm):
+        """싸우는 창을 가리지 않게 그 뒤로 보낸다"""
+        if win in wm.windows and self.win in wm.windows and wm.windows.index(win) > wm.windows.index(self.win):
+            wm.windows.remove(win)
+            wm.windows.insert(wm.windows.index(self.win), win)
+
+    def eat_window(self, win, game):
+        game.wm.minimize(win)
+        win.cracks = []
+        self.eaten.append(win)
+        self.feed(3)
+        self.hp = min(self.max_hp, self.hp + 15)
+        cx, cy = self.center()
+        for i in range(6):
+            a = i * math.pi / 3
+            game.effects.append(Debris(self, cx + math.cos(a) * 260, cy + math.sin(a) * 200, win.app.icon, 0.9))
+        game.effects.append(Popup(self.win, cx, cy + 90, '창 흡수: ' + win.title[:16], (200, 160, 255), 18))
+        game.impact(0.04, 0.3, 6)
+        sound.play('crack')
+
+    def raid_folders(self, dt, game):
+        """2페이즈부터: 그림이 있을 만한 폴더를 스스로 열어 뒤지고 닫는다"""
+        import explorer
+        if self.raid is not None:
+            win, left, robbed = self.raid
+            left -= dt
+            if win not in game.wm.windows:
+                self.raid = None
+                return
+            if not robbed and left < 1.8:
+                robbed = True
+                for node in [n for n in win.app.node.children if getattr(n, 'picture', None) is not None][:3]:
+                    xy = self.where_on_screen(node, game) or win.rect()[:2]
+                    self.swallow(node, game)
+                    d = Debris(self, xy[0], xy[1], node.icon, 1.1, picture=node.picture)
+                    d.arrive = lambda: self.feed(2)
+                    game.effects.append(d)
+                    sound.play('grab')
+            if left <= 0:
+                if game.player.win is not win:
+                    game.wm.close(win)
+                self.raid = None
+            else:
+                self.raid = (win, left, robbed)
+            return
+        if self.phase < 2:
+            return
+        self.raid_t -= dt
+        if self.raid_t > 0:
+            return
+        self.raid_t = self.RAID / (1.5 if self.phase == 3 else 1)
+        full = [f for f in self.obvious() if any(getattr(n, 'picture', None) is not None for n in f.children)]
+        weird = [fs.ROOT.children[7].children[2], fs.ROOT.children[7].children[0], fs.DOWNLOADS, fs.PICTURES]
+        folder = random.choice(full or weird)
+        hl, hb, hw, hh = self.win.rect()
+        x = W - 560 if hl + hw / 2 < W / 2 else 40
+        app = explorer.Explorer(folder)
+        app.size = (520, 380)
+        win = game.wm.open(app)
+        win.x, win.y = x, H - 430
+        self.behind(win, game.wm)
+        game.wm.focus(self.win)
+        self.raid = (win, 2.6, False)
+        game.effects.append(Popup(self.win, *self.center(), '%s 폴더를 뒤진다!' % folder.name, (200, 160, 255), 20))
+        sound.play('click')
+
+    # ---------------------------------------------------------------- 쓰러질 때
+    def finale(self, game):
+        """흰빛으로 쪼그라들었다가 삼킨 것을 바탕 화면과 열린 폴더 창에 흩뿌린다"""
+        if self.finished:
+            return
+        self.finished = True
+        game.taskbar.eaten.difference_update(self.taken_bar)
+        for win, name in self.taken_caps:
+            win.torn.pop(name, None)
+        for win in self.eaten + list(self.orig):
+            if win in game.wm.windows:
+                if win.state == 'min':
+                    win.state = win.saved_state
+                win.x, win.y = self.orig.get(win, (win.x, win.y))
+                win.cracks = []
+        if self.raid and self.raid[0] in game.wm.windows and game.player.win is not self.raid[0]:
+            game.wm.close(self.raid[0])
+        self.raid = None
+        if self.win is None:
+            cx, cy = W / 2, H / 2
+        else:
+            cx, cy = self.center()
+            game.effects.append(Implode(self.win, cx, cy, self.w))
+        for node in self.stomach:
+            self.spit(node, cx, cy, game)
+        self.stomach = []
+        for i in range(12):
+            a = i * math.pi / 6
+            d = Debris(self, cx, cy, random.choice(('text_file', 'image_file', 'folder', 'exe')), 1.1, True,
+                       (cx + math.cos(a) * 500, cy + math.sin(a) * 340))
+            game.effects.append(d)
+        game.impact(0.15, 0.9, 14)
+        sound.play('boom')
+
+    def spit(self, node, cx, cy, game, desktop_only=False, life=None):
+        """삼킨 파일 하나를 바탕 화면이나 열린 폴더 창 아무 데나 날려 보낸다 (닿으면 그 자리에 생긴다)"""
+        import desktop as dk
+        folders = [win for win in game.wm.visible() if getattr(win.app, 'group', '') == 'explorer'
+                   and fs.can_modify(win.app.node) and win is not self.win]
+        file_like = node.kind in (fs.FILE, fs.FOLDER)
+        if folders and file_like and not desktop_only and random.random() < 0.5:
+            win = random.choice(folders)
+            dest, cell = win.app.node, None
+            l, b, w, h = win.client_rect()
+            target = (random.uniform(l + 40, l + w - 40), random.uniform(b + 40, b + h - 60))
+        else:
+            used = {n.pos for n in fs.DESKTOP_FOLDER.children if n.pos is not None} | self.reserved
+            free = [(c, r) for c in range(dk.COLS) for r in range(dk.ROWS) if (c, r) not in used]
+            dest, cell = fs.DESKTOP_FOLDER, random.choice(free) if free else None
+            if cell:
+                self.reserved.add(cell)
+            cl, cb, cw, ch = dk.cell_rect(*cell) if cell else (W / 2, H / 2, 0, 0)
+            target = (cl + cw / 2, cb + ch - 30)
+
+        def land():
+            self.reserved.discard(cell)
+            if node.parent is None:
+                node.name = fs._free_name(node, dest)
+                dest.add(node)
+                node.pos = cell
+        d = Debris(self, cx, cy, node.icon, life or random.uniform(0.9, 1.5), True, target, getattr(node, 'picture', None))
+        d.arrive = land
+        game.effects.append(d)
 
     def draw(self):
         gfx.push_clip(*self.area())
