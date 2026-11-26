@@ -66,6 +66,8 @@ SOUNDS = {
     'grab': lambda: mix(tone(600, 1100, 0.07, 0.25)),
     'shoot': lambda: mix(tone(1400, 240, 0.13, 0.3, 'square'), tone(5000, 900, 0.1, 0.35, 'noise')),
     'crack': lambda: mix(tone(7000, 1500, 0.1, 0.55, 'noise'), tone(2400, 1200, 0.05, 0.15, 'square')),
+    'hum': lambda: mix(tone(55, 48, 1.6, 0.5, 'square', 0.3, 1.2), tone(82, 70, 1.6, 0.3, decay=1.0),
+                       tone(900, 200, 1.4, 0.2, 'noise', 0.4, 1.5)),
     'dash': lambda: mix(tone(1500, 5000, 0.2, 0.4, 'noise', 0.04)),
 }
 

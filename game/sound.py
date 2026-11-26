@@ -10,7 +10,7 @@ import settings
 from config import ASSETS
 
 SYSTEM = ('startup', 'shutdown', 'notify', 'error', 'ding', 'click', 'usb')
-GAME = ('poke', 'hit', 'heavy', 'hurt', 'jump', 'throw', 'boom', 'bsod', 'eat', 'grab', 'shoot', 'crack', 'dash')
+GAME = ('poke', 'hit', 'heavy', 'hurt', 'jump', 'throw', 'boom', 'bsod', 'eat', 'grab', 'shoot', 'crack', 'dash', 'hum')
 _wavs = {}
 _last = {}
 played = []                     # 최근에 낸 소리 이름들 (테스트용)
