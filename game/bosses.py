@@ -1086,15 +1086,26 @@ class ItemShot(Shard):
 
 # ==================================================================== 파일 융합 블랙홀
 class Blackhole(Monster):
+    """%appdata%\\Local\\Temp 창에 생긴 블랙홀. 창 안에서 싸우지만 윈도우 전체를 빨아들인다:
+    바탕 화면의 그림 파일(포인터의 무기)을 삼키고, 뻔한 폴더(사진 · 문서 · 다운로드 ...)를 스스로 열어 뒤지고,
+    프로그램 아이콘은 창에 막혀 창 둘레로 몰려들고, 작업 표시줄 단추와 다른 창의 단추까지 뜯어 간다.
+    삼킨 것은 던지고, 쓰러지면 바탕 화면과 열린 폴더 창에 흩뿌린다. 숨기려면 직접 만든 폴더 안에 넣으면 된다"""
     boss = True
-    title = '파일 융합 블랙홀'
-    w = h = 120
     max_hp = 500
     contact_damage = 0
+    BASE = 120                          # 처음 크기 (삼킬수록 커진다)
     PULL, CORE, CORE_DAMAGE = 300, 70, 15
     CYCLE = [('suck', 4.0), ('rest', 1.2), ('shards', 0.0), ('rest', 1.0), ('shards', 0.0), ('rest', 1.4)]
+    ZIPS = {1: 0, 2: 2, 3: 3}           # 쉬는 틈마다 던지는 압축 폭탄 수
+    THROW = {1: 1.6, 2: 1.0, 3: 0.6}    # 삼킨 것을 던지는 간격 (초)
+    RAID = 7.0                          # 2페이즈부터 폴더를 뒤지는 간격
+    EAT = {1: (2.0, 4.5), 2: (1.2, 2.8), 3: (0.6, 1.4)}    # 바탕 화면 물건을 하나 삼키는 간격 (무작위)
+    PALETTES = {1: ((120, 60, 200), (70, 30, 140), (160, 90, 255)),
+                2: ((150, 70, 255), (60, 140, 255), (200, 160, 255)),
+                3: ((255, 120, 40), (255, 220, 120), (255, 60, 90))}
 
     def __init__(self, folder, rx, ry=0.0):
+        self.w = self.h = self.BASE
         super().__init__(folder, rx, ry)
         self.step = -1
         self.state, self.timer = 'rest', 2.0
@@ -1102,13 +1113,50 @@ class Blackhole(Monster):
         self.spin = 0.0
         self.core_cd = 0.0
         self.placed = False
+        self.mass = 0                   # 삼킨 양: 크기 · 흡입력 · 표시 용량
+        self.stomach = []               # 삼킨 파일 노드 (쓰러지면 흩뿌린다)
+        self.eaten = []                 # 삼킨 창 (원래대로 되돌린다)
+        self.orig = {}                  # 끌려온 창의 원래 자리
+        self.taken_bar = []             # 뜯어 간 작업 표시줄 단추
+        self.taken_caps = []            # 뜯어 간 다른 창의 단추 (창, 이름)
+        self.reserved = set()           # 뱉은 파일이 내려앉을 바탕 화면 칸 (날아가는 중)
+        self.eat_t = self.icon_t = self.throw_t = 0.0
+        self.raid_t = 3.0
+        self.raid = None                # (열어 둔 폴더 창, 닫을 때까지 남은 초, 이미 털었나)
+        self.streak_t = 0.0
+        self.shake_t = 0.0
+        self.finished = False
+        self.eat_t = random.uniform(*self.EAT[1])
+        self.ate = 0                    # 지금까지 삼킨 바탕 화면 물건 수 (휴지통은 두 번째 안에 꼭 먹는다)
+        self.frenzy = None              # 3페이즈 난동: ('spew' | 'gulp', 남은 초)
+
+    # ---------------------------------------------------------------- 크기 · 이름
+    @property
+    def scale(self):
+        return 1 + min(0.7, self.mass * 0.025) + (0.15 if self.phase == 3 else 0)
+
+    @property
+    def title(self):
+        gb = 128 * 2 ** (self.mass // 4)
+        size = '%dGB' % gb if gb < 1024 else '%.1fTB' % (gb / 1024)
+        return '파일 융합 블랙홀 · 용량 %s' % size
+
+    def feed(self, n):
+        self.mass += n
+
+    def resize(self):
+        cx, cy = self.rx + self.w / 2, self.ry + self.h / 2
+        self.w = self.h = int(self.BASE * min(1.5, self.scale))
+        self.rx, self.ry = cx - self.w / 2, cy - self.h / 2
 
     def hit(self, damage, kind, from_x):
         self.hp -= damage
         self.flash = 0.12
+        self.mass = max(0, self.mass - 1)       # 때리면 삼킨 것을 조금씩 흘린다
         if self.hp <= 0:
             self.dead = True
 
+    # ---------------------------------------------------------------- 매 프레임
     def update(self, dt, game):
         self.flash = max(0.0, self.flash - dt)
         self.anim_t += dt
@@ -1118,6 +1166,7 @@ class Blackhole(Monster):
         if not self.placed:             # 폴더 창 한가운데에 자리 잡는다
             self.rx, self.ry = (w - self.w) / 2, (h - self.h) / 2 + 20
             self.placed = True
+        self.resize()
         self.rx = min(max(self.rx, 0), max(0, w - self.w))
         self.ry = min(max(self.ry, 0), max(0, h - self.h))
         if self.phase == 1 and self.hp <= self.max_hp // 2:
