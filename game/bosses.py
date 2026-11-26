@@ -4,13 +4,15 @@
 #       착지 직후 1초 경직 동안만 데미지를 다 받는다 (평소엔 절반).
 #   구간 3 파일 융합 블랙홀 (%appdata%\Local\Temp): 흡입 인력장 · 파편 8방향(2페이즈 16방향, 회전 반대).
 #       시스템 파일을 빨아들이면 HP 100 회복. 스크롤바(사다리)를 붙잡고 있으면 끌려가지 않는다.
+#       바탕 화면 그림 파일 · 아이콘 · 작업 표시줄 단추 · 다른 창까지 빨아들이고, 삼킨 것을 던진다. 쓰러지면 흩뿌린다.
 import math
 import random
 
+import fs
 import gfx
 import sites
 import sound
-from fx import Effect, Ring, Spark
+from fx import Effect, Ring, Spark, snap, BLOCK
 from monsters import Monster, Popup
 from config import *
 
@@ -897,6 +899,188 @@ class Ptero(Monster):
         x, y, w, h = self.rect()
         flap = PTERO if int(self.anim_t * 6) % 2 else PTERO[::-1]
         draw_pixels(flap, x, y, self.PX, WHITE if self.flash > 0 else (83, 83, 83), self.facing > 0)
+        gfx.pop_clip()
+
+
+class Debris(Effect):
+    """날아가는 아이콘 · 그림 조각. 안으로(빨려 듦)는 나선을 그리며 작아지고, 밖으로(토해 냄)는 목표 자리까지 날아간다.
+    화면 전체를 가로지르므로 창 안으로 자르지 않는다"""
+
+    def __init__(self, hole, x, y, icon, life=1.3, out=False, target=None, picture=None):
+        super().__init__(hole.win, clip=False)
+        self.hole, self.icon, self.life, self.out, self.picture = hole, icon, life, out, picture
+        self.start = (x, y)
+        self.c = target or hole.center()
+        self.spin = 0.0 if target else random.choice((-1, 1)) * random.uniform(2.5, 4.5)
+        self.arrive = None              # 다 날아가면 부를 일
+
+    def update(self, dt, game):
+        self.t += dt
+        if self.t >= self.life:
+            self.dead = True
+            if self.arrive:
+                self.arrive()
+
+    def pos(self, k):
+        if not self.out and self.hole.win is not None and not self.hole.dead:
+            self.c = self.hole.center()
+        sx, sy = self.start
+        cx, cy = self.c
+        if self.out:                    # 블랙홀(start)에서 목표(c)로 포물선
+            e = 1 - (1 - k) ** 2
+            return sx + (cx - sx) * e, sy + (cy - sy) * e + math.sin(k * math.pi) * 160, e
+        e = k * k
+        r0, a0 = math.hypot(sx - cx, sy - cy), math.atan2(sy - cy, sx - cx)
+        a = a0 + self.spin * e
+        return cx + math.cos(a) * r0 * (1 - e), cy + math.sin(a) * r0 * (1 - e), 1 - e
+
+    def paint(self, k):
+        x, y, s = self.pos(k)
+        size = 48 if s > 0.66 else 32 if s > 0.33 else 16
+        if self.picture is not None:
+            self.picture.draw_fit(snap(x - size / 2), snap(y - size / 2), size, size)
+        else:
+            gfx.icon(self.icon, size if size != 48 else 32, snap(x - size / 2), snap(y - size / 2))
+
+
+class Streak(Effect):
+    """화면 곳곳에서 블랙홀 창으로 빨려 드는 빛줄기 (4px 블록 줄)"""
+    life = 0.7
+
+    def __init__(self, hole, x, y, color):
+        super().__init__(hole.win, clip=False)
+        self.hole, self.x, self.y, self.color = hole, x, y, color
+
+    def paint(self, k):
+        cx, cy = self.hole.center() if self.hole.win is not None and not self.hole.dead else (self.x, self.y)
+        for i in range(6):
+            q = min(1.0, k * 1.3 + i * 0.035)
+            x, y = self.x + (cx - self.x) * q, self.y + (cy - self.y) * q
+            gfx.fill(snap(x), snap(y), BLOCK, BLOCK, self.color + (int(220 * (1 - i / 6)),))
+
+
+class Flash(Effect):
+    """창 안이 잠깐 번쩍: 시스템 파일을 삼키면 블루스크린 색, 변신하면 흰빛"""
+
+    def __init__(self, win, color, life=0.35, sad=False):
+        super().__init__(win)
+        self.color, self.life, self.sad = color, life, sad
+
+    def paint(self, k):
+        l, b, w, h = self.win.client_rect()
+        gfx.fill(l, b, w, h, self.color + (int(200 * (1 - k)),))
+        if self.sad:
+            gfx.text(':(', l + 60, b + h - 90, 80, (255, 255, 255, int(255 * (1 - k))), FONT_SEMILIGHT)
+
+
+class Implode(Effect):
+    """쓰러질 때: 흰빛으로 쪼그라들었다가 터진다"""
+    life = 1.6
+
+    def __init__(self, win, x, y, r):
+        super().__init__(win)
+        self.x, self.y, self.r = x, y, r
+
+    def paint(self, k):
+        if k < 0.55:
+            q = k / 0.55
+            r = int(self.r * (1 - q) + 6)
+            gfx.circle(snap(self.x), snap(self.y), r + 10, (190, 120, 255))
+            gfx.circle(snap(self.x), snap(self.y), r, WHITE)
+        else:
+            q = (k - 0.55) / 0.45
+            l, b, w, h = self.win.client_rect()
+            gfx.fill(l, b, w, h, (255, 255, 255, int(220 * (1 - q))))
+            r = 30 + q * 700
+            for i in range(48):
+                a = i * math.pi / 24
+                gfx.fill(snap(self.x + math.cos(a) * r), snap(self.y + math.sin(a) * r * 0.8), 8, 8,
+                         (255, 255, 255) if i % 2 else (190, 120, 255))
+
+
+class ZipBomb:
+    """압축 폭탄: 포물선으로 날아가 바닥에 떨어지면 지퍼가 깜빡이다 터진다. 블랙홀 가까이서 터지면 블랙홀도 맞는다"""
+    FUSE, RADIUS, DAMAGE = 1.4, 120, 18
+    GRAVITY = 1500
+
+    def __init__(self, win, x, y, vx, vy):
+        self.win, self.x, self.y, self.vx, self.vy = win, x, y, vx, vy
+        self.value = 0                  # 몸통에 닿아도 안 아프다 (폭발만 아프다)
+        self.fuse = None
+        self.dead = False
+        self.age = 0.0
+
+    def update(self, dt, game):
+        self.age += dt
+        if self.win not in game.wm.visible():
+            self.dead = True
+            return
+        l, b, w, h = self.win.app.content
+        if self.fuse is None:
+            self.vy -= self.GRAVITY * dt
+            self.x = min(max(self.x + self.vx * dt, l + 14), l + w - 14)
+            self.y += self.vy * dt
+            if self.y <= b:
+                self.y, self.fuse = b, self.FUSE
+                sound.play('click')
+            return
+        self.fuse -= dt
+        if self.fuse <= 0:
+            self.dead = True
+            game.explode(self.win, self.x, self.y + 12, self.RADIUS, self.DAMAGE)
+            for i in range(6):
+                game.bullets.append(Shard(self.win, self.x, self.y + 14, math.pi * (i + 0.5) / 6, 8))
+            game.effects.append(Flash(self.win, (255, 210, 60), 0.2))
+
+    def rect(self):
+        return -9999, -9999, 1, 1           # 몸통은 닿아도 안 아프고 사라지지도 않는다 (폭발만 아프다)
+
+    def draw(self):
+        gfx.push_clip(*self.win.app.content)
+        x, y = snap(self.x - 14), snap(self.y)
+        hot = self.fuse is not None and int(self.fuse * (14 if self.fuse < 0.5 else 6)) % 2
+        body = (255, 90, 60) if hot else (240, 190, 40)
+        draw_pixels(ZIP, x, y, 4, body)
+        for i in range(5):                                      # 지퍼
+            gfx.fill(x + 12, y + 2 + i * 4, 4, 2, (70, 70, 70) if i % 2 else (200, 200, 200))
+        if self.fuse is not None:
+            r = int(self.RADIUS * (1 - self.fuse / self.FUSE))
+            for i in range(16):
+                a = i * math.pi / 8
+                gfx.fill(snap(self.x + math.cos(a) * r), snap(self.y + 12 + math.sin(a) * r), 4, 4, (255, 90, 60, 160))
+        gfx.pop_clip()
+
+
+ZIP = ['..####.', '.######', '#######', '#######', '#######', '#######']
+
+
+class ItemShot(Shard):
+    """블랙홀이 삼킨 것을 던진다: 아이콘, 또는 그림 파일(그 그림 모양 그대로)"""
+    SPEED = 400
+
+    ICON = 48                           # 아이콘은 바탕 화면 크기 그대로
+
+    def __init__(self, win, x, y, a, icon, picture=None):
+        super().__init__(win, x, y, a, 16 if picture is not None else 10)
+        self.icon, self.picture = icon, picture
+        self.turn = random.choice((-1, 1)) * random.uniform(6, 10)      # 빙글빙글 돌며 날아간다
+        # 그림은 포인터가 들었을 때와 같은 크기 (길이 56~190px)
+        self.size = picture.length if picture is not None else self.ICON
+
+    def rect(self):
+        r = self.size * 0.36
+        return self.x - r, self.y - r, 2 * r, 2 * r
+
+    def draw(self):
+        gfx.push_clip(*self.win.app.content)
+        if self.picture is not None:
+            a = self.age * self.turn
+            half = self.picture.length / 2                 # draw는 손잡이를 기준으로 그린다: 가운데로 옮긴다
+            self.picture.draw(self.x - math.cos(a) * half, self.y - math.sin(a) * half, a, 1)
+        else:
+            s = self.ICON
+            wob = int(math.sin(self.age * self.turn) * 4)
+            gfx.icon(self.icon, s, snap(self.x - s / 2), snap(self.y - s / 2 + wob))
         gfx.pop_clip()
 
 
