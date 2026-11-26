@@ -18,6 +18,7 @@ class Taskbar:
         self.pressed = None
         self.usb_locked = True
         self.online = False
+        self.eaten = set()             # 블랙홀이 뜯어 간 단추 (빈 홈만 남는다)
 
     def contains(self, mx, my):
         return my < TASKBAR_H
@@ -51,7 +52,7 @@ class Taskbar:
             return None
         for name, x, w in self.zones(wm):
             if x <= mx < x + w:
-                return name
+                return None if name in self.eaten else name
         return None
 
     def draw(self, wm, start_open, panel=None):
@@ -62,6 +63,11 @@ class Taskbar:
         cy = TASKBAR_H / 2
         for name, x, w in self.zones(wm):
             hot = name == self.hover or name == panel
+            if name in self.eaten:
+                for i in range(int(x) + 4, int(x + w) - 4, 6):   # 뜯겨 나간 자리: 점선 홈
+                    gfx.fill(i, 6, 3, 1, fg + (90,))
+                    gfx.fill(i, TASKBAR_H - 7, 3, 1, fg + (90,))
+                continue
             if name == 'start':
                 if start_open or hot:
                     gfx.fill(x, 0, w, TASKBAR_H, fg + (40 if start_open else 25,))
@@ -117,6 +123,13 @@ class Taskbar:
         if win:
             inset = 0 if active or hot else 4
             gfx.fill(x + inset, 0, w - 2 * inset, 2, settings.accent_light())
+
+
+    def icon_of(self, name):
+        """그 단추를 날아가는 아이콘으로 그릴 때"""
+        if isinstance(name, tuple):
+            return ICON_OF.get(name[1], 'folder')
+        return {'usb': 'usb', 'search': 'explorer', 'taskview': 'windows_logo'}.get(name, 'windows_logo')
 
 
 def group_windows(wm, group):
