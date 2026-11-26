@@ -1621,25 +1621,90 @@ class Blackhole(Monster):
         d.arrive = land
         game.effects.append(d)
 
+    # ---------------------------------------------------------------- 그리기
     def draw(self):
-        gfx.push_clip(*self.area())
         cx, cy = self.center()
-        # 빨려 들어가는 줄무늬
+        k = self.scale
+        outer, inner, glow = self.PALETTES[self.phase]
+        if self.flash > 0:
+            outer = inner = WHITE
+        gfx.push_clip(*self.area())
+        self.draw_lens(cx, cy, k, glow)
         if self.state == 'suck':
-            for i in range(12):
-                a = self.spin * 0.6 + i * math.pi / 6
-                r = 150 - (self.anim_t * 160 + i * 23) % 120
-                x, y = cx + math.cos(a) * r, cy + math.sin(a) * r
-                gfx.fill(int(x) // 4 * 4, int(y) // 4 * 4, 8, 4, (160, 90, 255, 160))
-        # 강착 원반: 도는 4px 블록 두 겹
-        for ring, (r, n, c) in enumerate(((58, 18, (120, 60, 200)), (44, 14, (70, 30, 140)))):
-            for i in range(n):
-                a = self.spin * (1 if ring == 0 else -1.4) + i * math.pi * 2 / n
-                x, y = cx + math.cos(a) * r, cy + math.sin(a) * r * 0.9
-                gfx.fill(int(x) // 4 * 4 - 4, int(y) // 4 * 4 - 4, 8, 8, WHITE if self.flash > 0 else c)
-        gfx.circle(int(cx), int(cy), 34, BLACK)
-        gfx.circle(int(cx), int(cy), 20, (20, 0, 40))
+            for i in range(16):
+                a = self.spin * 0.6 + i * math.pi / 8
+                r = (170 - (self.anim_t * 180 + i * 23) % 130) * k
+                x, y = cx + math.cos(a) * r, cy + math.sin(a) * r * 0.8
+                gfx.fill(snap(x), snap(y), 8, 4, glow + (170,))
+        if self.phase == 3:
+            self.draw_jets(cx, cy, k, glow)
+        # 뒤쪽 강착 원반 → 까만 핵 → 앞쪽 원반 (기울어진 원반이 핵을 감싼 것처럼)
+        self.draw_disc(cx, cy, k, outer, inner, back=True)
+        core = int(34 * k)
+        pulse = int(2 * math.sin(self.anim_t * 6)) * 2
+        gfx.circle(snap(cx), snap(cy), core + 8 + pulse, glow if self.phase >= 2 else (40, 10, 80))  # 광자 고리
+        gfx.circle(snap(cx), snap(cy), core + 4, BLACK)
+        gfx.circle(snap(cx), snap(cy), core, BLACK)
+        gfx.circle(snap(cx), snap(cy), int(core * 0.55), (20, 0, 40) if self.phase < 3 else (60, 0, 10))
+        self.draw_orbit(cx, cy, k)
+        self.draw_disc(cx, cy, k, outer, inner, back=False)
+        if self.phase == 3 and int(self.anim_t * 10) % 3 == 0:              # 핵이 지직거린다
+            gfx.fill(snap(cx - core), snap(cy + random.randint(-core, core)), core * 2, 4, (255, 255, 255, 120))
         gfx.pop_clip()
+
+    def draw_lens(self, cx, cy, k, glow):
+        """빛이 휘는 테두리: 핵 둘레로 4px 블록 동심원이 일렁인다"""
+        for ring in range(3):
+            r = (110 + ring * 34 + 6 * math.sin(self.anim_t * 3 + ring)) * k
+            n = 40 + ring * 8
+            for i in range(n):
+                if (i + ring) % 3:
+                    continue
+                a = i * math.pi * 2 / n - self.spin * (0.2 + ring * 0.1)
+                gfx.fill(snap(cx + math.cos(a) * r), snap(cy + math.sin(a) * r * 0.85), 4, 4,
+                         glow + (110 - ring * 30,))
+
+    def draw_orbit(self, cx, cy, k):
+        """삼킨 그림 · 아이콘이 핵 둘레를 돈다 (많이 먹을수록 많이)"""
+        shown = self.stomach[-6:]
+        for i, node in enumerate(shown):
+            a = self.spin * 0.8 + i * math.pi * 2 / max(1, len(shown))
+            x, y = cx + math.cos(a) * 70 * k, cy + math.sin(a) * 70 * k * 0.32
+            if math.sin(a) > 0:
+                continue                                # 앞쪽 반만 (뒤쪽은 핵에 가린다)
+            pic = getattr(node, 'picture', None)
+            if pic is not None:
+                pic.draw_fit(snap(x - 12), snap(y - 12), 24, 24)
+            else:
+                gfx.icon(node.icon, 24, snap(x - 12), snap(y - 12))
+
+    def draw_disc(self, cx, cy, k, outer, inner, back):
+        rings = [(64, 22, outer, 1.0), (50, 16, inner, -1.4)]
+        if self.phase >= 2:
+            rings.insert(0, (82, 28, inner, 0.7))
+        if self.phase == 3:
+            rings.insert(0, (100, 34, outer, -0.5))
+        for r, n, c, sp in rings:
+            for i in range(n):
+                a = self.spin * sp + i * math.pi * 2 / n
+                s = math.sin(a)
+                if (s > 0) != back:
+                    continue
+                x, y = cx + math.cos(a) * r * k, cy + s * r * k * (0.32 if self.phase >= 2 else 0.9)
+                size = 8 if i % 3 else 12
+                gfx.fill(snap(x) - size // 2, snap(y) - size // 2, size, size, c)
+
+    def draw_jets(self, cx, cy, k, glow):
+        for d in (-1, 1):
+            for i in range(18):
+                y = cy + d * (40 + i * 18) * k
+                wobble = math.sin(self.anim_t * 20 + i) * 6
+                wdt = max(4, int((18 - i) * 1.2))
+                gfx.fill(snap(cx - wdt / 2 + wobble), snap(y), snap(wdt) or 4, 12, glow + (200 - i * 10,))
+
+
+def _touch(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
 
 
 class SysFile(Monster):
