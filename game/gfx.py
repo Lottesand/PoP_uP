@@ -48,6 +48,16 @@ def fill(l, b, w, h, c):
     SDL_RenderFillRect(p2.renderer, _sdl_rect(l, b, w, h))
 
 
+def tint(l, b, w, h, c):
+    """곱하기로 덮는다: 흰 곳은 c가 되고 검은 곳은 그대로 (페인트통으로 칠한 창 배경)"""
+    if w <= 0 or h <= 0:
+        return
+    SDL_SetRenderDrawBlendMode(p2.renderer, SDL_BLENDMODE_MOD)
+    _color(c)
+    SDL_RenderFillRect(p2.renderer, _sdl_rect(l, b, w, h))
+    SDL_SetRenderDrawBlendMode(p2.renderer, SDL_BLENDMODE_BLEND)
+
+
 def frame(l, b, w, h, c, t=1):
     for i in range(t):
         _color(c)

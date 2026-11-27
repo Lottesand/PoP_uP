@@ -23,6 +23,7 @@ class OSWindow:
         self.cracks = []               # 찔린 자리 (창 왼쪽 아래 기준 상대 좌표)
         self.crack_t = 0.0             # 금이 아물 때까지 남은 초
         self.hole = None               # 부서진 자리 (상대 x, y, 남은 초)
+        self.paint = None              # 페인트통으로 칠한 배경 속성 (폴더 창은 폴더 노드에 칠한다)
 
     @property
     def title(self):
@@ -137,6 +138,13 @@ class OSWindow:
         uiblocks.current = []
         self.app.draw(cl, cb, cw, ch, active)
         self.blocks, uiblocks.current = uiblocks.current, None
+        import paintbucket
+        e = paintbucket.paint_of(self)
+        if e is not None:
+            c = paintbucket.COLOR[e]
+            gfx.tint(cl, cb, cw, ch, tuple(int(v * 0.75 + 255 * 0.25) for v in c))
+        if hasattr(self.app, 'draw_over'):
+            self.app.draw_over(cl, cb, cw, ch)          # 칠한 위에 그리는 것 (혼자 흰 폴더)
         uiblocks.draw_holes(self)
         gfx.pop_clip()
 
