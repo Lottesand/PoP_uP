@@ -147,7 +147,7 @@ step(0.2)
 screenshot.shot(os.path.join(OUT, 'boss_hole2.png'))
 hole.hit(999, 'close', 0)
 step(0.2)
-check('hole down -> trash unlocked, section 3 clear', S.state == 'done' and not fs.TRASH.locked
+check('hole down -> trash unlocked, section 3 clear', S.state == 'trash' and not fs.TRASH.locked
       and any(w.app.title == '구간 3 클리어' for w in pm.wm.windows))
 close_canvas()
 print('%d/%d passed' % (sum(ok), len(ok)))
