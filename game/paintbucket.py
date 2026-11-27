@@ -58,3 +58,74 @@ def colors_match(kind, win, target):
 
 
 # ---------------------------------------------------------------- 무기
+class PaintBucket:
+    kind = 'bucket'
+
+    def __init__(self, source=None):
+        self.source = source            # 뜯어 온 그림판 (버리면 아이콘이 돌아간다)
+        self.element = 'fire'
+        self.wheel = False              # 우클릭을 누르고 있는 중
+        self.pick = None                # 메뉴에서 마우스가 가리키는 속성
+
+    @property
+    def color(self):
+        return COLOR[self.element]
+
+    def drop(self):
+        if self.source is not None:
+            self.source.bucket_taken = False
+
+    def info(self):
+        return ['우클릭을 꾹: 색 고르기   좌클릭: 창 배경 칠하기', 'R: 다른 무기와 바꿔 들기']
+
+    def draw(self, hx, hy, a, mirror):
+        l = hx - 14 + (6 if mirror > 0 else -6)
+        draw_bucket(l, hy - 18, 3, self.color)
+
+    def draw_icon(self, l, b, size):
+        draw_bucket(l, b, max(1, size // 10), self.color)
+
+    # ---------------------------------------------------------------- 원형 메뉴
+    def aim(self, cx, cy, mx, my):
+        d = math.hypot(mx - cx, my - cy)
+        if d < WHEEL_IN:
+            return None
+        a = (math.pi / 2 - math.atan2(my - cy, mx - cx)) % (math.pi * 2)       # 위가 0, 시계 방향
+        return PAINTS[int((a + math.pi / len(PAINTS)) // (math.pi * 2 / len(PAINTS))) % len(PAINTS)][0]
+
+    def choose(self):
+        if self.pick:
+            self.element = self.pick
+            sound.play('click')
+        self.wheel, self.pick = False, None
+
+    def draw_wheel(self, cx, cy):
+        n = len(PAINTS)
+        gfx.circle(int(cx), int(cy), WHEEL_R + 6, (20, 20, 20, 170))
+        for i, (e, c, name) in enumerate(PAINTS):
+            mid = math.pi / 2 - i * math.pi * 2 / n
+            on = e == self.pick
+            r0, r1 = WHEEL_IN + 4, WHEEL_R + (6 if on else 0)
+            for k in range(-6, 7):                      # 부채꼴을 4px 블록으로
+                a = mid + k * (math.pi / n) / 7
+                for r in range(r0, r1, 6):
+                    gfx.fill(int(cx + math.cos(a) * r) // 4 * 4, int(cy + math.sin(a) * r) // 4 * 4, 6, 6,
+                             c if on or e == self.element else tuple(int(v * 0.7) for v in c))
+            tx, ty = cx + math.cos(mid) * (WHEEL_R + 22), cy + math.sin(mid) * (WHEEL_R + 22)
+            gfx.text(name, tx, ty, 13 if on else 11, WHITE, FONT_BOLD, align='center')
+        gfx.circle(int(cx), int(cy), WHEEL_IN, (40, 40, 40))
+        gfx.frame(int(cx) - 12, int(cy) - 12, 24, 24, WHITE)
+        gfx.symbol(chr(0xE711), cx, cy, 10, WHITE)
+
+
+def draw_bucket(l, b, px, color):
+    rows = BUCKET
+    for r, row in enumerate(rows):
+        for c, ch in enumerate(row):
+            if ch == '#':
+                inside = 0 < c < 9 and r > 3
+                gfx.fill(l + c * px, b + (len(rows) - 1 - r) * px, px, px, color if inside else (50, 50, 50))
+    gfx.fill(l + 2 * px, b + (len(rows) - 3) * px, 6 * px, px, color)
+
+
+# ---------------------------------------------------------------- 색칠
