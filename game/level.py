@@ -271,6 +271,8 @@ class Section:
             self.hint('hole', '파일 융합 블랙홀', '빨아들일 때는 스크롤바(W/S)를 붙잡고 버티세요.',
                       '시스템 파일을 때리면 블랙홀 반대쪽으로 밀어낼 수 있습니다 (삼키면 HP +100).')
         if self.hole is not None and self.hole.dead:
+            if hasattr(self.hole, 'finale'):
+                self.hole.finale(game)
             self.clear_appdata(game)
 
     def clear_appdata(self, game):

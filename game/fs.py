@@ -91,7 +91,9 @@ def can_modify(folder):
 
 
 def new_folder(parent):
-    return parent.add(Node(parent.unique_name('새 폴더')))
+    node = parent.add(Node(parent.unique_name('새 폴더')))
+    node.mine = True                # 직접 만든 폴더 (블랙홀이 못 찾는 숨는 곳)
+    return node
 
 
 def new_text(parent):
