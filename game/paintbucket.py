@@ -129,3 +129,143 @@ def draw_bucket(l, b, px, color):
 
 
 # ---------------------------------------------------------------- 색칠
+class Splash:
+    """칠할 때 창 위에 번지는 물감"""
+
+    def __init__(self, win, x, y, color):
+        self.win, self.x, self.y, self.color = win, x, y, color
+        self.t, self.dead = 0.0, False
+        self.drops = [(random.uniform(0, math.pi * 2), random.uniform(30, 120)) for _ in range(14)]
+
+    def update(self, dt, game):
+        self.t += dt
+        self.dead = self.t > 0.45
+
+    def draw(self):
+        gfx.push_clip(*self.win.client_rect())
+        k = self.t / 0.45
+        r = int(20 + 260 * k)
+        gfx.circle(int(self.x), int(self.y), r, self.color + (int(170 * (1 - k)),))
+        for a, d in self.drops:
+            x, y = self.x + math.cos(a) * d * (0.4 + k), self.y + math.sin(a) * d * (0.4 + k)
+            gfx.fill(int(x) // 4 * 4, int(y) // 4 * 4, 8, 8, self.color)
+        gfx.pop_clip()
+
+
+# ---------------------------------------------------------------- 원거리 공격 (색 배경 + 그림 무기)
+class PaintShot:
+    """배경색 속성의 원거리 탄.
+    불: 길게 뻗는 레이저(관통)  얼음: 고드름 셋  풀: 적을 쫓는 씨앗(맞히면 HP 2)  번개: 맞으면 둘 더 튀는 번개  묵직함: 포물선 포탄(폭발)"""
+    name = 'paintshot'
+    SPEC = {'fire': (2600, 0.8, 99, 0.35), 'ice': (1300, 0.45, 1, 0.9), 'leaf': (700, 0.9, 1, 2.0),
+            'shock': (1800, 0.7, 1, 0.8), 'heavy': (900, 1.2, 1, 2.0)}     # 속도, 데미지 배율, 관통 수, 수명
+
+    def __init__(self, x, y, a, win, element, base, game):
+        speed, k, self.pierce, self.life = self.SPEC[element]
+        self.x, self.y, self.x0, self.y0 = x, y, x, y
+        self.vx, self.vy = math.cos(a) * speed, math.sin(a) * speed
+        self.win, self.element, self.game = win, element, game
+        self.damage = max(2, int(round(base * k)))
+        self.dead, self.hits, self.age, self.trail = False, [], 0.0, []
+        self.kind = element
+
+    def rect(self):
+        s = 26 if self.element == 'heavy' else 16
+        return self.x - s / 2, self.y - s / 2, s, s
+
+    def strike(self, m, game):
+        m.hit(self.damage, 'paint:' + self.element, self.x)
+        e = self.element
+        if e == 'ice':
+            m.slow = max(m.slow, 2.0)
+        elif e == 'leaf':
+            game.heal(2, big=False)
+        elif e == 'shock':
+            self.chain(m, game)
+        elif e == 'heavy':
+            self.blast(game)
+        return self.damage
+
+    def chain(self, first, game):
+        """번개: 맞은 적에서 가까운 적 둘에게 튄다"""
+        from monsters import Popup
+        from fx import Spark
+        hit, cur = [first], first
+        for _ in range(2):
+            cx, cy = cur.center()
+            near = [m for m in game.monsters if m.win is self.win and not m.dead and m not in hit]
+            if not near:
+                break
+            nxt = min(near, key=lambda m: math.hypot(m.center()[0] - cx, m.center()[1] - cy))
+            if math.hypot(nxt.center()[0] - cx, nxt.center()[1] - cy) > 420:
+                break
+            nxt.hit(self.damage, 'paint:shock', cx)
+            nxt.stun = max(nxt.stun, 0.6)
+            game.effects.append(Bolt(self.win, (cx, cy), nxt.center()))
+            game.effects.append(Spark(self.win, *nxt.center(), COLOR['shock'], 8))
+            hit.append(nxt)
+            cur = nxt
+
+    def blast(self, game):
+        from fx import Ring
+        game.effects.append(Ring(self.win, self.x, self.y, 110, COLOR['heavy']))
+        for m in game.monsters:
+            if m.win is self.win and not m.dead and m not in self.hits:
+                if math.hypot(m.center()[0] - self.x, m.center()[1] - self.y) < 110:
+                    m.hit(self.damage, 'paint:heavy', self.x)
+                    self.hits.append(m)
+        game.impact(0.04, 0.2, 6)
+        sound.play('boom')
+        self.dead = True
+
+    def struck(self, m):
+        self.hits.append(m)
+        if len(self.hits) >= self.pierce:
+            self.dead = True
+
+    def update(self, dt):
+        self.age += dt
+        self.trail = ([(self.x, self.y)] + self.trail)[:8]
+        if self.element == 'leaf':                       # 가까운 적 쪽으로 천천히 꺾인다
+            near = [m for m in self.game.monsters if m.win is self.win and not m.dead and m not in self.hits]
+            if near:
+                tx, ty = min((m.center() for m in near), key=lambda c: math.hypot(c[0] - self.x, c[1] - self.y))
+                want = math.atan2(ty - self.y, tx - self.x)
+                cur = math.atan2(self.vy, self.vx)
+                diff = (want - cur + math.pi) % (math.pi * 2) - math.pi
+                cur += max(-5 * dt, min(5 * dt, diff))
+                sp = math.hypot(self.vx, self.vy)
+                self.vx, self.vy = math.cos(cur) * sp, math.sin(cur) * sp
+        if self.element == 'heavy':
+            self.vy -= 1400 * dt
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        if self.win is None or self.win.state == 'min':
+            self.dead = True
+            return
+        l, b, w, h = self.win.client_rect()
+        if not (l <= self.x <= l + w and b <= self.y <= b + h) or self.age > self.life:
+            if self.element == 'heavy' and not self.dead and self.y <= b + 4:
+                self.y = b + 4
+                self.blast(self.game)
+            self.dead = True
+
+    def draw(self):
+        gfx.push_clip(*self.win.client_rect())
+        c = COLOR[self.element]
+        e = self.element
+        if e == 'fire':                                  # 손에서 끝까지 이어진 레이저
+            n = max(1, int(math.hypot(self.x - self.x0, self.y - self.y0) / 6))
+            fade = max(0.0, 1 - self.age / self.life)
+            for i in range(n + 1):
+                x = self.x0 + (self.x - self.x0) * i / n
+                y = self.y0 + (self.y - self.y0) * i / n
+                gfx.fill(int(x) // 4 * 4 - 4, int(y) // 4 * 4 - 4, 8, 8, c + (int(230 * fade),))
+                gfx.fill(int(x) // 4 * 4 - 2, int(y) // 4 * 4 - 2, 4, 4, (255, 240, 200, int(255 * fade)))
+        else:
+            for i, (x, y) in enumerate(self.trail[1:]):
+                gfx.fill(int(x) // 4 * 4 - 2, int(y) // 4 * 4 - 2, 6, 6, c + (180 - i * 22,))
+            s = {'ice': 10, 'leaf': 10, 'shock': 12, 'heavy': 20}[e]
+            gfx.fill(int(self.x - s / 2) // 4 * 4, int(self.y - s / 2) // 4 * 4, s, s, c)
+            gfx.fill(int(self.x - s / 4) // 4 * 4, int(self.y) // 4 * 4, max(4, s // 2), 4, WHITE)
+        gfx.pop_clip()
