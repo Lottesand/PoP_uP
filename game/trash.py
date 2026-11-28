@@ -207,3 +207,100 @@ class Palette(Monster):
         self.ry = max(0, h - self.h - 30 + math.sin(self.anim_t * 1.6) * 20)
         self.recolor(dt, game)
         self.attack(dt, game)
+
+    def recolor(self, dt, game):
+        self.recolor_t -= dt
+        if self.warn is None and self.recolor_t <= 0.7:
+            now = pb.paint_of(self.win)
+            self.warn = random.choice([e for e, c, n in pb.PAINTS if e != now])
+        if self.recolor_t <= 0:
+            pb.set_paint(self.win, self.warn)
+            x, y = self.center()
+            game.effects.append(pb.Splash(self.win, x, y, pb.COLOR[self.warn]))
+            sound.play('throw')
+            self.warn = None
+            lo, hi = (2.5, 5.0) if self.phase == 1 else (1.2, 3.0)
+            self.recolor_t = random.uniform(lo, hi)     # 여러 빈도로 제멋대로
+
+    def attack(self, dt, game):
+        l, b, w, h = self.area()
+        p = game.player
+        if self.state == 'sweep':
+            self.timer -= dt
+            if self.timer <= 0:
+                if p.win is self.win and abs(p.center()[1] - self.sweep_y) < 40:
+                    game.hurt_player(18, self.center()[0])
+                game.effects.append(Popup(self.win, l + w / 2, self.sweep_y + 30, '쓱-', (90, 90, 90), 22))
+                self.state, self.sweep_y = 'float', None
+            return
+        self.attack_t -= dt
+        if self.attack_t > 0:
+            return
+        self.attack_t = random.uniform(1.8, 3.0) / (1.3 if self.phase == 2 else 1)
+        roll = random.random()
+        if roll < 0.45:                                  # 물감 방울 비
+            for i in range(4 + self.phase):
+                x = l + random.uniform(0.05, 0.95) * w
+                game.bullets.append(Blob(self.win, x, b + h - 10 - random.uniform(0, 80),
+                                         random.choice([e for e, c, n in pb.PAINTS])))
+            sound.play('shoot')
+        elif roll < 0.75 and p.win is self.win:          # 붓질: 포인터 높이를 가로로 쓸어 버린다 (예고 0.8초)
+            self.state, self.timer, self.sweep_y = 'sweep', 0.8, p.center()[1]
+        else:                                            # 리본 아이콘 부르기
+            alive = sum(1 for m in game.monsters if isinstance(m, FlyIcon) and m.folder is self.folder and not m.dead)
+            for _ in range(min(2, 4 - alive)):
+                e = random.choice([e for e, v in self.wells.items() if v > 0] or ['fire'])
+                game.monsters.append(FlyIcon(self.folder, random.uniform(0, w - 44), h * 0.5, e))
+            sound.play('notify')
+
+    # ---------------------------------------------------------------- 생김새 (4px 도트)
+    GW, GH = 60, 40                     # 몸 칸 수 (한 칸 = 4px)
+    WOOD = {'o': (70, 40, 20), 'h': (238, 204, 150), 'b': (206, 160, 100), 's': (164, 116, 64), 'g': (184, 136, 80)}
+    WELLS = [(16, 29), (26, 33), (37, 33), (47, 29), (53, 20)]       # 물감 칸 자리 (칸 좌표, 아래가 0)
+    _runs = None
+
+    @classmethod
+    def body_runs(cls):
+        """팔레트 판 모양을 한 번만 계산해 둔다: (행, 시작 칸, 끝 칸, 종류) 가로 줄들
+        종류: o 테두리 · h 밝은 면 · b 바탕 · s 그늘 · g 나뭇결"""
+        if cls._runs is not None:
+            return cls._runs
+        gw, gh = cls.GW, cls.GH
+
+        def inside(c, r):
+            dx, dy = (c + 0.5 - gw / 2) / (gw / 2 - 0.5), (r + 0.5 - gh / 2) / (gh / 2 - 0.5)
+            if dx * dx + dy * dy > 1:
+                return False
+            if (c - 11) ** 2 + (r - 21) ** 2 < 4.2 ** 2:          # 엄지 구멍
+                return False
+            if (c - 2) ** 2 + (r - 6) ** 2 < 8.5 ** 2:            # 왼쪽 아래 홈 (팔레트 모양)
+                return False
+            return True
+
+        runs = []
+        for r in range(gh):
+            row = []
+            for c in range(gw):
+                if not inside(c, r):
+                    row.append(None)
+                    continue
+                if not all(inside(c + dc, r + dr) for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    k = 'o'
+                else:
+                    nx, ny = (c - gw / 2) / gw, (r - gh / 2) / gh
+                    light = -nx * 0.8 + ny * 1.2              # 왼쪽 위가 밝다
+                    k = 'h' if light > 0.38 else 's' if light < -0.34 else 'b'
+                    if k == 'b' and (r * 7 + c // 9) % 11 == 0:
+                        k = 'g'                                 # 나뭇결
+                row.append(k)
+            c = 0
+            while c < gw:
+                if row[c] is None:
+                    c += 1
+                    continue
+                c0, k = c, row[c]
+                while c < gw and row[c] == k:
+                    c += 1
+                runs.append((r, c0, c, k))
+        cls._runs = runs
+        return runs
