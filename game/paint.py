@@ -27,6 +27,13 @@ class Paint(App):
     key, icon = 'paint', 'paint'
     size = (CW * CELL + 60, CH * CELL + 220)
     min_size = (520, 400)
+    bucket_ready = False                # 휴지통에서 그림판 도구를 복원하면 페인트통 아이콘이 생긴다
+    bucket_taken = False
+    bucket_rect = (0, 0, 0, 0)
+
+    def touches_bucket(self, mx, my):
+        l, b, w, h = self.bucket_rect
+        return self.bucket_ready and not self.bucket_taken and l - 6 <= mx < l + w + 6 and b - 6 <= my < b + h + 6
 
     def __init__(self):
         self.pixels = bytearray(b'\xff' * (CW * CH * 4))      # RGBA, 처음엔 흰 종이
@@ -216,6 +223,18 @@ class Paint(App):
             self.button(bx, by, 60, 26, label, self.tool == tool, lambda t=tool: setattr(self, 'tool', t))
         gfx.text('도구', x + 62, ry + 10, 12, (90, 90, 90), align='center')
         x += 140
+        self.bucket_rect = (0, 0, 0, 0)
+        if self.bucket_ready:
+            import paintbucket
+            self.bucket_rect = (x, ry + 34, 36, 36)
+            if self.bucket_taken:
+                gfx.frame(*self.bucket_rect, (170, 170, 170))         # 뜯겨 나간 자리
+            else:
+                gfx.fill(*self.bucket_rect, (255, 244, 200))
+                paintbucket.draw_bucket(x + 3, ry + 38, 3, (229, 57, 53))
+                gfx.frame(*self.bucket_rect, (255, 160, 0), 2)
+            gfx.text('페인트통', x + 18, ry + 22, 11, (90, 90, 90), align='center')
+            x += 46
         gfx.line(x, ry + 6, x, ry + RIBBON_H - 6, (226, 227, 228))
         self.button(x + 10, ry + 52, 70, 26, '모두 지우기', False, self.clear)
         self.button(x + 10, ry + 22, 70, 26, '저장 (Ctrl+S)', False, self.save)
