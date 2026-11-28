@@ -105,3 +105,44 @@ class FlyIcon(Monster):
             gfx.fill(x, y + h + 4, w, 4, (60, 60, 60))
             gfx.fill(x, y + h + 4, w * max(0, self.hp) / self.max_hp, 4, CLOSE_RED)
         gfx.pop_clip()
+
+
+# ==================================================================== 보스: 폭주 팔레트
+class Blob:
+    """팔레트가 떨어뜨리는 물감 방울: 바닥에 닿으면 잠깐 웅덩이가 된다"""
+
+    def __init__(self, win, x, y, element):
+        self.win, self.x, self.y, self.element = win, x, y, element
+        self.vy, self.dead, self.age, self.pool = -60.0, False, 0.0, 0.0
+        self.value = 10
+
+    def update(self, dt, game):
+        self.age += dt
+        if self.win not in game.wm.visible():
+            self.dead = True
+            return
+        l, b, w, h = self.win.app.content
+        if self.pool > 0:
+            self.pool -= dt
+            self.dead = self.pool <= 0
+            return
+        self.vy -= 1500 * dt
+        self.y += self.vy * dt
+        if self.y <= b:
+            self.y, self.pool = b, 1.6
+
+    def rect(self):
+        if self.pool > 0:
+            return self.x - 40, self.y, 80, 10
+        return self.x - 10, self.y - 10, 20, 20
+
+    def draw(self):
+        gfx.push_clip(*self.win.app.content)
+        c = pb.COLOR[self.element]
+        if self.pool > 0:
+            gfx.fill(self.x - 40, self.y, 80, 8, c)
+            gfx.fill(self.x - 28, self.y + 8, 56, 4, c)
+        else:
+            gfx.fill(self.x - 8, self.y - 8, 16, 16, c)
+            gfx.fill(self.x - 4, self.y + 8, 8, 6, c)
+        gfx.pop_clip()
