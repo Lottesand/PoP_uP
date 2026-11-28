@@ -953,6 +953,9 @@ class Pointer:
             hx, hy, a = self.weapon_pose()
             bx, by = self.body_lunge()
             self.weapon.draw(hx + bx, hy + by, a, self.facing)
+        elif self.has('bucket'):
+            hx, hy = self.hand()
+            self.weapon.draw(hx, hy, 0, self.facing)
         elif self.has('gun'):
             hx, hy = self.hand()
             a = math.atan2(self.aim[1] - hy, self.aim[0] - hx)
@@ -987,7 +990,9 @@ class Pointer:
                 self.weapon.draw_fit(sx + 1, b + 33, 32, 32)
             else:
                 self.weapon.draw_icon(sx + 5, b + 37, 24)
-                if self.f5_cd > 0:
+                if self.has('bucket'):
+                    gfx.text('R', sx + 42, b + 49, 12, WHITE if self.pocket else (150, 150, 150), FONT_BOLD)
+                elif self.f5_cd > 0:
                     gfx.text('F5 %d' % math.ceil(self.f5_cd), sx + 42, b + 49, 12, (150, 150, 150), FONT_BOLD)
                 else:
                     gfx.text('F5', sx + 42, b + 49, 12, WHITE, FONT_BOLD)
