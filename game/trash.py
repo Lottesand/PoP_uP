@@ -304,3 +304,87 @@ class Palette(Monster):
                 runs.append((r, c0, c, k))
         cls._runs = runs
         return runs
+
+    def well_pos(self, i):
+        x, y, w, h = self.rect()
+        c, r = self.WELLS[i]
+        return x + c * 4 + 2, y + r * 4 + 2
+
+    def draw(self):
+        gfx.push_clip(*self.area())
+        x, y, w, h = self.rect()
+        x, y = int(x) // 4 * 4, int(y) // 4 * 4
+        l, b, aw, ah = self.area()
+        if self.sweep_y is not None and int(self.anim_t * 12) % 2:
+            gfx.fill(l, self.sweep_y - 36, aw, 72, (200, 40, 40, 70))
+            gfx.frame(l, self.sweep_y - 36, aw, 72, (200, 40, 40), 2)
+        # 바닥 그림자
+        sw = int(w * 0.7 * (1 - min(0.4, (y - b) / 900)))
+        for i in range(3):
+            gfx.fill(x + w / 2 - sw / 2 + i * 12, b + 2 + i * 4, sw - i * 24, 4, (0, 0, 0, 50))
+        rage = self.phase == 2
+        warn = pb.COLOR[self.warn] if self.warn and int(self.anim_t * 10) % 2 else None
+        wood = dict(self.WOOD)
+        if self.flash > 0:
+            wood = {k: WHITE for k in wood}
+        elif rage:                                          # 화가 나면 판이 붉게 달아오른다
+            k = 0.5 + 0.5 * math.sin(self.anim_t * 8)
+            wood = {key: (min(255, c[0] + int(40 * k)), c[1], c[2]) for key, c in wood.items()}
+        if warn:
+            wood['o'] = warn                                # 다음에 칠할 색으로 테두리가 깜빡인다
+        for r, c0, c1, k in self.body_runs():
+            gfx.fill(x + c0 * 4, y + r * 4, (c1 - c0) * 4, 4, wood[k])
+        self.draw_brush(x, y)
+        for i, (e, c, n) in enumerate(pb.PAINTS):
+            self.draw_well(i, e, c)
+        if self.immune_t > 0:
+            gfx.text(getattr(self, 'why', ''), x + w / 2, y + h + 18, 13, (60, 60, 60), FONT_BOLD, align='center')
+        gfx.pop_clip()
+
+    def draw_well(self, i, e, c):
+        wx, wy = self.well_pos(i)
+        wx, wy = int(wx) // 4 * 4, int(wy) // 4 * 4
+        if self.wells[e] <= 0:                              # 부서진 칸: 말라붙은 구멍과 금
+            for dx, dy in ((-8, 0), (-4, 4), (0, 0), (4, -4), (8, 4), (-4, -8), (0, -4)):
+                gfx.fill(wx + dx - 2, wy + dy - 2, 4, 4, (60, 36, 18))
+            gfx.fill(wx - 12, wy - 2, 4, 4, tuple(v // 2 for v in c))
+            gfx.fill(wx + 8, wy + 8, 4, 4, tuple(v // 2 for v in c))
+            return
+        on = pb.paint_of(self.win) == e
+        dark = tuple(int(v * 0.55) for v in c)
+        grow = 4 if on and int(self.anim_t * 6) % 2 else 0
+        for row in range(-4, 5):                            # 울퉁불퉁한 물감 덩어리 (가장자리 칸은 어둡게)
+            half = int((4.6 + (0.6 if (row + i) % 3 == 0 else 0)) ** 2 - row * row) if abs(row) <= 4 else -1
+            if half < 0:
+                continue
+            half = int(half ** 0.5)
+            gfx.fill(wx - half * 4 - 4 - grow, wy + row * 4 - 2, (half * 2 + 2) * 4 + 2 * grow, 4, dark)
+            if half > 0:
+                gfx.fill(wx - half * 4 - grow, wy + row * 4 - 2, half * 2 * 4 + 2 * grow, 4, c)
+        gfx.fill(wx - 8, wy + 6, 8, 4, WHITE)               # 반짝이
+        gfx.fill(wx - 4, wy + 10, 4, 4, (255, 255, 255, 160))
+        drip = int((self.anim_t * 2 + i * 0.37) % 1.0 * 6)  # 아래로 흘러내리는 방울
+        gfx.fill(wx + 4, wy - 18, 4, 4 + drip * 2, c)
+        if drip >= 4:
+            gfx.fill(wx + 4, wy - 26 - (drip - 4) * 8, 4, 4, c)
+        k = self.wells[e] / self.WELL_HP                    # 남은 양: 위에 작은 막대
+        gfx.fill(wx - 16, wy + 22, 32, 4, (40, 30, 20))
+        gfx.fill(wx - 16, wy + 22, int(32 * k) // 4 * 4 or 4, 4, c)
+        if on:
+            gfx.frame(wx - 24, wy - 24, 48, 52, WHITE, 2)
+
+    def draw_brush(self, x, y):
+        """판에 꽂힌 붓: 자루는 나무, 털은 지금 배경색으로 젖어 있다"""
+        e = pb.paint_of(self.win)
+        tip = pb.COLOR[e] if e else (240, 240, 240)
+        wob = int(math.sin(self.anim_t * 5) * 1)
+        for i in range(12):                                 # 자루 (오른쪽 아래로 비스듬히)
+            gfx.fill(x + (44 + i) * 4, y + (6 - i // 2 + wob) * 4 - 4, 8, 8, (120, 70, 30) if i % 4 else (90, 50, 20))
+        gfx.fill(x + 40 * 4, y + 8 * 4, 12, 8, (190, 190, 200))     # 쇠고리
+        for i in range(4):
+            gfx.fill(x + (37 - i) * 4, y + (9 + (i % 2)) * 4, 8, 8, tip)
+
+
+
+# ==================================================================== 진행
+quest = None                    # 지금 진행 중인 Quest (탐색기가 흰 폴더를 보일지 묻는다)
