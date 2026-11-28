@@ -269,3 +269,47 @@ class PaintShot:
             gfx.fill(int(self.x - s / 2) // 4 * 4, int(self.y - s / 2) // 4 * 4, s, s, c)
             gfx.fill(int(self.x - s / 4) // 4 * 4, int(self.y) // 4 * 4, max(4, s // 2), 4, WHITE)
         gfx.pop_clip()
+
+
+class Bolt:
+    """번개가 튄 자리: 지그재그 4px 줄"""
+
+    def __init__(self, win, a, b):
+        self.win, self.a, self.b = win, a, b
+        self.t, self.dead = 0.0, False
+        self.pts = None
+
+    def update(self, dt, game):
+        self.t += dt
+        self.dead = self.t > 0.25
+
+    def draw(self):
+        (x0, y0), (x1, y1) = self.a, self.b
+        n = max(2, int(math.hypot(x1 - x0, y1 - y0) / 16))
+        if self.pts is None:
+            self.pts = [(x0 + (x1 - x0) * i / n + random.uniform(-10, 10), y0 + (y1 - y0) * i / n + random.uniform(-10, 10))
+                        for i in range(n + 1)]
+        gfx.push_clip(*self.win.client_rect())
+        for (ax, ay), (bx, by) in zip(self.pts, self.pts[1:]):
+            m = max(1, int(math.hypot(bx - ax, by - ay) / 4))
+            for i in range(m + 1):
+                gfx.fill(int(ax + (bx - ax) * i / m) // 4 * 4, int(ay + (by - ay) * i / m) // 4 * 4, 4, 4,
+                         COLOR['shock'])
+        gfx.pop_clip()
+
+
+def ranged(player, mx, my, game):
+    """색칠된 창 안에서 그림 무기를 휘두를 때 함께 쏘는 탄들.
+    무기 속성과 배경색이 같을 때만 나간다 (빨간 무기 + 빨간 배경 = 불 레이저)"""
+    e = paint_of(player.win) if player.inside else None
+    if e is None or not player.has('drawing') or player.weapon.element != e:
+        return []
+    hx, hy = player.hand()
+    a = math.atan2(my - hy, mx - hx)
+    base = player.weapon.damage
+    if e == 'ice':
+        shots = [PaintShot(hx, hy, a + d, player.win, e, base, game) for d in (-0.1, 0, 0.1)]
+    else:
+        shots = [PaintShot(hx, hy, a, player.win, e, base, game)]
+    sound.play({'fire': 'dash', 'ice': 'shoot', 'leaf': 'throw', 'shock': 'crack', 'heavy': 'throw'}[e])
+    return shots
