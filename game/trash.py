@@ -388,3 +388,88 @@ class Palette(Monster):
 
 # ==================================================================== 진행
 quest = None                    # 지금 진행 중인 Quest (탐색기가 흰 폴더를 보일지 묻는다)
+
+
+def visible(node):
+    return quest is not None and quest.revealed(node)
+
+
+class Quest:
+    """Section('trash')이 매 프레임 부른다"""
+
+    def __init__(self):
+        self.tool = fs.Node(TOOL_NAME, fs.FILE, icon='paint')
+        self.tool.origin = fs.ROOT.children[7].children[0]              # C:\Program Files
+        fs.TRASH.add(self.tool)
+        self.unlocked = False
+        self.folders = []
+        prev = fs.TRASH
+        origin = fs.DESKTOP_FOLDER
+        for name, color, mobs, hint in STAGES:
+            node = ghost_folder(name, origin)
+            node.paint, node.stage = color, len(self.folders)
+            prev.add(node)
+            self.folders.append(node)
+            prev, origin = node, node
+        self.room = ghost_folder(BOSS_ROOM, prev)
+        self.room.paint = 'heavy'
+        prev.add(self.room)
+        self.spawned = set()
+        self.cleared = set()
+        self.boss = None
+        self.done = False
+
+    def revealed(self, node):
+        """그 흰 폴더가 보이고 열 수 있는가"""
+        parent = node.parent
+        if parent is fs.TRASH:
+            return getattr(parent, 'paint', None) is not None
+        stage = getattr(parent, 'stage', None)
+        if stage is None:
+            return True
+        return stage in self.cleared and getattr(parent, 'paint', None) == STAGES[stage][3]
+
+    def update(self, game):
+        import paint
+        import toast
+        if not self.unlocked and self.tool.parent is not fs.TRASH:
+            self.unlocked = True
+            paint.Paint.bucket_ready = True
+            sound.play('usb')
+            toast.show('그림판에 새 도구가 생겼습니다', '그림판 툴바의 페인트통 아이콘을 공격 모드로 뜯으세요.',
+                       '우클릭을 꾹: 색 고르기   좌클릭: 창 배경 칠하기', icon='paint')
+        from level import window_for
+        for node in self.folders:
+            win = window_for(node, game.wm)
+            if win is None:
+                continue
+            if node.stage not in self.spawned:
+                self.spawned.add(node.stage)
+                l, b, w, h = win.app.content
+                for i, e in enumerate(STAGES[node.stage][2]):
+                    game.monsters.append(FlyIcon(node, 60 + (i * 157) % max(1, int(w - 120)), h * 0.45 + (i % 3) * 60, e))
+                game.section.hint('stage%d' % node.stage, '리본 아이콘들이 뜯겨 날아다닌다',
+                                  '무기 색 · 배경색 · 몸 색이 모두 같을 때만 맞습니다. 페인트통(R)으로 배경을 맞춰 가며 잡으세요.',
+                                  '색칠된 창에서는 그림 무기가 원거리 공격도 함께 쏩니다.')
+            if node.stage in self.spawned and node.stage not in self.cleared:
+                if not any(isinstance(m, FlyIcon) and m.folder is node and not m.dead for m in game.monsters):
+                    self.cleared.add(node.stage)
+                    hint = STAGES[node.stage][3]
+                    note = fs.Node('메모.txt', fs.FILE, lines=['다음 문은 %s 바탕에서만 보인다.' % pb.NAME[hint]])
+                    node.add(note)
+                    sound.play('ding')
+                    toast.show('다음 흰 폴더의 단서', '"다음 문은 %s 바탕에서만 보인다."' % pb.NAME[hint], icon='notepad')
+        if self.boss is None:
+            win = window_for(self.room, game.wm)
+            if win is not None:
+                l, b, w, h = win.app.content
+                self.boss = Palette(self.room, (w - Palette.w) / 2, max(0, h - Palette.h - 30))
+                game.monsters.append(self.boss)
+                game.impact(0.1, 0.5, 10)
+                toast.show('폭주 팔레트', '창 배경색을 제멋대로 바꿉니다. 무기 색과 배경색이 같을 때 그 색 칸만 부서집니다.',
+                           '페인트통으로 남은 칸 색을 직접 칠하세요.', icon='paint')
+        elif self.boss.dead and not self.done:
+            self.done = True
+            unlock_usb()
+            return True
+        return False
