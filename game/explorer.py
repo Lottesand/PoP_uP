@@ -99,6 +99,10 @@ class Explorer(App):
 
     def open(self, node):
         target = node.resolve()
+        if getattr(target, 'ghost', False):
+            import trash
+            self.go(trash.open_ghost(target))       # 흰 폴더를 열면 복원되며 들어간다
+            return
         if target.locked:
             shell.denied(target)
         elif target.is_container() and self.node.kind != fs.RECYCLE:
@@ -350,6 +354,9 @@ class Explorer(App):
         rows = (len(children) + cols - 1) // cols
         self.total_h = max(h, rows * CELL_H + 20)
         self.scroll = min(self.scroll, self.total_h - h)
+        import trash
+        self.ghosts = []
+        children = [n for n in children if not getattr(n, 'ghost', False) or trash.visible(n)]
         for i, node in enumerate(children):
             cx = l + 10 + (i % cols) * CELL_W
             ct = b + h - 6 - (i // cols) * CELL_H + self.scroll
@@ -357,6 +364,9 @@ class Explorer(App):
             box_h = 4 + 48 + 6 + 16 * len(lines) + 4
             rect = (cx + 2, ct - box_h, CELL_W - 4, box_h)
             self.items.append((node, rect))
+            if getattr(node, 'ghost', False):
+                self.ghosts.append((node, rect, lines))     # 칠한 뒤에 하얗게 그린다 (draw_over)
+                continue
             self.item_box(node, *rect)
             self.draw_cuts(node, *rect)
             ix = cx + (CELL_W - 48) / 2
@@ -370,6 +380,21 @@ class Explorer(App):
                 gfx.shortcut_arrow(ix, ct - 52)
             for j, ln in enumerate(lines):
                 gfx.text(ln, cx + CELL_W / 2, ct - 66 - j * 16, 12, align='center')
+
+    ghosts = []
+
+    def draw_over(self, l, b, w, h):
+        """혼자 흰색으로 남는 폴더: 배경을 칠해도 하얗다 (흰 배경에서는 안 보인다)"""
+        gfx.push_clip(*self.content)
+        for node, (rl, rb, rw, rh), lines in self.ghosts:
+            ix, top = rl + (rw - 48) / 2, rb + rh
+            gfx.fill(ix, top - 18, 20, 6, WHITE)                    # 폴더 탭
+            gfx.fill(ix, top - 52, 48, 36, WHITE)
+            if node is self.hover or node is self.selected:
+                gfx.frame(rl, rb, rw, rh, WHITE)
+            for j, ln in enumerate(lines):
+                gfx.text(ln, rl + rw / 2, top - 66 - j * 16, 12, WHITE, align='center')
+        gfx.pop_clip()
 
     def draw_scrollbar(self):
         l, b, w, h = self.scrollbar

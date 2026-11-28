@@ -305,7 +305,7 @@ class Search(Panel):
         while todo:
             node = todo.pop()
             for n in node.children:
-                if n.locked or n.name == '숨겨진 폴더':      # 잠긴 곳과 숨긴 폴더는 검색에 나오지 않는다
+                if n.locked or n.name == '숨겨진 폴더' or getattr(n, 'ghost', False):      # 잠긴 곳과 숨긴 폴더는 검색에 나오지 않는다
                     continue
                 if word in n.name.lower() and n.kind != fs.APP and n.kind != fs.LINK:
                     out.append((n.name, '폴더' if n.is_container() else '파일', n.icon, lambda n=n: shell.open_node(n)))
