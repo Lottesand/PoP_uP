@@ -28,3 +28,80 @@ def ghost_folder(name, origin):
     n.ghost = True                      # 흰 배경에서는 안 보이는 하얀 폴더
     n.origin = origin
     return n
+
+
+# ==================================================================== 잡몹: 뜯겨 날아다니는 리본 아이콘
+class FlyIcon(Monster):
+    """무기 색 = 배경색 = 몸 색일 때만 맞는다 (아니면 '무효')"""
+    w = h = 44
+    max_hp = 30
+    contact_damage = 8
+
+    def __init__(self, folder, rx, ry, element):
+        super().__init__(folder, rx, ry)
+        self.element = element
+        self.glyph = random.choice(GLYPHS)
+        self.home = (rx, ry)
+        self.t0 = random.uniform(0, 6)
+        self.dive_t = random.uniform(2.0, 4.0)
+        self.diving = 0.0
+        self.immune_t = 0.0
+
+    def hit(self, damage, kind, from_x):
+        if not pb.colors_match(kind, self.win, self.element):
+            self.immune_t = 0.5         # 무기 색 · 배경색 · 몸 색이 모두 같아야 맞는다
+            sound.play('click')
+            return
+        super().hit(damage, kind, from_x)
+        self.vy = 0
+
+    def think(self, dt, game):
+        p = game.player
+        self.immune_t = max(0.0, self.immune_t - dt)
+        l, b, w, h = self.area()
+        if self.diving > 0:
+            self.diving -= dt
+            return
+        self.dive_t -= dt
+        if self.dive_t <= 0 and p.win is self.win and not p.dead:
+            self.dive_t = random.uniform(2.5, 4.5)
+            self.diving = 0.6
+            px, py = p.center()
+            cx, cy = self.center()
+            d = math.hypot(px - cx, py - cy) or 1
+            self.vx, self.vy = (px - cx) / d * 520, (py - cy) / d * 520
+            return
+        # 집 근처를 둥실둥실 (포인터 쪽으로 조금씩 옮긴다)
+        hx, hy = self.home
+        if p.win is self.win:
+            px, py = p.center()
+            hx += max(-30 * dt, min(30 * dt, (px - l - self.w / 2) - hx))
+            self.home = (hx, hy)
+        t = self.anim_t + self.t0
+        tx, ty = hx + math.sin(t * 1.3) * 60, hy + math.sin(t * 2.1) * 30
+        self.vx, self.vy = (tx - self.rx) * 3, (ty - self.ry) * 3
+
+    def physics(self, dt, game):
+        l, b, w, h = self.area()
+        self.rx = min(max(self.rx + self.vx * dt, 0), max(0, w - self.w))
+        self.ry = min(max(self.ry + self.vy * dt, 40), max(40, h - self.h))
+
+    def draw(self):
+        gfx.push_clip(*self.area())
+        x, y, w, h = self.rect()
+        c = pb.COLOR[self.element]
+        bob = 2 if int(self.anim_t * 6) % 2 else 0
+        gfx.fill(x + 4, y - 4 + bob, w, h, (0, 0, 0, 60))
+        gfx.fill(x, y + bob, w, h, WHITE if self.flash > 0 else c)
+        gfx.frame(x, y + bob, w, h, (40, 40, 40), 2)
+        for i in range(0, w, 8):                          # 뜯긴 아래 가장자리
+            gfx.fill(x + i, y + bob - (4 if i % 16 else 0), 4, 4, c)
+        gfx.symbol(chr(self.glyph), x + w / 2, y + h / 2 + bob, 20, WHITE)
+        if self.diving > 0:
+            gfx.frame(x - 3, y - 3 + bob, w + 6, h + 6, CLOSE_RED, 2)
+        if self.immune_t > 0:
+            gfx.text('무효', x + w / 2, y + h + 14, 13, (90, 90, 90), FONT_BOLD, align='center')
+        if self.hp < self.max_hp:
+            gfx.fill(x, y + h + 4, w, 4, (60, 60, 60))
+            gfx.fill(x, y + h + 4, w * max(0, self.hp) / self.max_hp, 4, CLOSE_RED)
+        gfx.pop_clip()
