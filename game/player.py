@@ -378,20 +378,65 @@ class Pointer:
         return hx + self.poke_dir[0] * reach, hy + self.poke_dir[1] * reach
 
     # ---------------------------------------------------------------- 그림 무기
+    @property
+    def bucket(self):
+        """가지고 있는 페인트통 (손이든 주머니든). 한 번 얻으면 한 칸은 늘 페인트통이다"""
+        for w in (self.weapon, self.pocket):
+            if w is not None and w.kind == 'bucket':
+                return w
+        return None
+
+    @property
+    def other(self):
+        """페인트통이 아닌 무기 칸 (그림 · 디버그 건)"""
+        for w in (self.weapon, self.pocket):
+            if w is not None and w.kind != 'bucket':
+                return w
+        return None
+
     def take_weapon(self, weapon):
-        """특수 무기는 하나만: 들고 있던 건 내려놓고 바꿔 든다"""
-        if self.weapon is not None and self.weapon is not weapon:
-            self.weapon.drop()
+        """무기 칸은 둘: 페인트통 칸(얻은 뒤로 고정) + 다른 무기 칸 하나. 새 무기는 손에 들고,
+        같은 칸에 있던 무기는 내려놓는다. 페인트통은 주머니로 들어간다 (R로 바꿔 든다)"""
+        bucket = weapon if weapon.kind == 'bucket' else self.bucket
+        other = self.other
+        if weapon.kind != 'bucket':
+            if other is not None and other is not weapon:
+                other.drop()
+            other = weapon
         self.weapon = weapon
+        self.pocket = bucket if weapon is other else other
+        if self.pocket is not None and self.pocket.kind == 'bucket':
+            self.pocket.wheel = False
         self.swing_t = self.swing_cd = 0.0
 
     def drop_weapon(self):
-        """E: 특수 무기 버리기"""
-        if self.weapon is None:
+        """E: 다른 무기 버리기 (페인트통은 버리지 않는다)"""
+        other = self.other
+        if other is None:
             return False
-        self.weapon.drop()
-        self.weapon = None
+        other.drop()
+        if self.weapon is other:
+            self.weapon, self.pocket = self.bucket, None
+        else:
+            self.pocket = None
         self.swing_t = 0.0
+        return True
+
+    def swap_pocket(self):
+        """R: 페인트통 ⇄ 다른 무기"""
+        if self.pocket is None:
+            return False
+        self.weapon, self.pocket = self.pocket, self.weapon
+        if self.pocket is not None and self.pocket.kind == 'bucket':
+            self.pocket.wheel = False
+        self.swing_t = self.swing_cd = 0.0
+        return True
+
+    def toggle_zip(self):
+        """Z: 압축 · 풀기 (해금한 뒤에만)"""
+        if not Pointer.can_zip or self.dead:
+            return False
+        self.zipped = not self.zipped
         return True
 
     def has(self, kind):
