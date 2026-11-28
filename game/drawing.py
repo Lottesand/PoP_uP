@@ -176,7 +176,7 @@ class Drawing:
     def strike(self, monster, game, from_x, damage=None):
         """몬스터를 맞혔다: 데미지 + 속성 효과"""
         damage = damage or self.damage
-        monster.hit(damage, 'drawing', from_x)
+        monster.hit(damage, 'drawing:%s' % self.element, from_x)     # 속성을 함께 (색 적 판정)
         e = self.element
         if e == 'fire':
             monster.burn = 3.0
