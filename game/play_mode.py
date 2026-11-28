@@ -13,6 +13,8 @@ import shell
 import level
 import flyouts
 import power_mode
+import paintbucket
+import remove
 import settings
 import sound
 import toast
@@ -280,6 +282,30 @@ def overlay_at(mx, my):
     return start.contains(mx, my) or (panel is not None and panel.contains(mx, my))
 
 
+def paint_click(mx, my):
+    """페인트통 좌클릭: 들어가 있는 창(밖이면 누른 창)의 배경을 칠한다. 같은 색을 또 칠하면 흰색으로"""
+    win = player.win if player.inside else wm.hit(mx, my)[0]
+    if win is None:
+        return
+    e = player.weapon.element
+    paintbucket.set_paint(win, None if paintbucket.paint_of(win) == e else e)
+    effects.append(paintbucket.Splash(win, mx, my, paintbucket.COLOR[e]))
+    sound.play('throw')
+
+
+def blocked_click(mx, my):
+    """구간 6 CMD 폭주 중: 마우스로는 버튼 · 작업 표시줄 · 시작 메뉴 · 창 크기 조절을 못 쓴다 (창 끌기만 된다)"""
+    if start.open or panel is not None:
+        close_menus()
+        return True
+    win, part = wm.hit(mx, my)
+    if taskbar.hit(mx, my, wm) is not None or (win is not None and part[0] != 'title'):
+        sound.play('click')
+        effects.append(Popup(None, mx, my + 20, '잠김', (255, 90, 90), 14))
+        return True
+    return False
+
+
 def right_down(mx, my):
     if player.mode == 'on':
         t = player.throw(mx, my) or player.throw_weapon(mx, my)
@@ -326,6 +352,8 @@ def mouse_move(mx, my):
     global mouse
     mouse = (mx, my)
     player.aim = (mx, my)
+    if player.has('bucket') and player.weapon.wheel:
+        player.weapon.pick = player.weapon.aim(*player.center(), mx, my)
     if panel is not None:
         panel.hot.move(mx, my)
     if player.mode == 'on':
@@ -516,6 +544,8 @@ def handle_events():
                     mouse_up(mx, my)
             elif event.button == SDL_BUTTON_RIGHT and event.type == SDL_MOUSEBUTTONDOWN:
                 right_down(mx, my)
+            elif event.button == SDL_BUTTON_RIGHT and player.has('bucket') and player.weapon.wheel:
+                player.weapon.choose()
 
 
 def update():
@@ -652,6 +682,16 @@ def take_picture(mx, my):
     if not player.inside:
         return False
     app = player.win.app
+    if hasattr(app, 'touches_bucket') and app.touches_bucket(mx, my):
+        player.take_weapon(paintbucket.PaintBucket(app))
+        app.bucket_taken = True
+        px, py = player.center()
+        effects.append(Ring(player.win, px, py + 10, 46, paintbucket.COLOR['fire']))
+        effects.append(Popup(player.win, px, py + 50, '페인트통!', paintbucket.COLOR['fire'], 18))
+        sound.play('grab')
+        section.hint('bucket', '페인트통', '우클릭을 꾹 눌러 색을 고르고, 좌클릭으로 창 배경을 칠하세요.',
+                     'R: 다른 무기와 바꿔 들기. 색칠된 창에서는 그림 무기가 원거리 공격도 쏩니다.')
+        return True
     if hasattr(app, 'touches_debug') and app.touches_debug(mx, my):
         from debuggun import DebugGun
         player.take_weapon(DebugGun(app))
@@ -687,6 +727,7 @@ def poke(mx, my):
             return
         sound.play('throw')
         tx, ty = tip
+        thrown.extend(paintbucket.ranged(player, mx, my, sys.modules[__name__]))    # 색칠된 창: 원거리 탄도 함께
         swing_hits()                        # 첫 프레임에 닿은 적도 바로 맞는다
     else:
         tip = player.poke(mx, my)
@@ -951,6 +992,8 @@ def draw_scene():
         panel.draw()
     if shell.menu:
         shell.menu.draw()
+    if player.has('bucket') and player.weapon.wheel:
+        player.weapon.draw_wheel(*player.center())
     if player.mode == 'on':
         draw_crosshair(*mouse)
 
