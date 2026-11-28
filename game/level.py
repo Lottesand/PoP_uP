@@ -92,7 +92,7 @@ class Section:
     appdata   구간 3 %appdata%: 깊은 폴더의 몬스터 → Local/Temp의 블랙홀 (시스템 파일 지키기) → 휴지통 해제
     done      다음 구간(휴지통) 준비 중
     """
-    NUMBER = {'explore': 1, 'web': 2, 'appdata': 3}
+    NUMBER = {'explore': 1, 'web': 2, 'appdata': 3, 'trash': 4, 'zip': 5, 'remove': 6}
 
     def __init__(self):
         self.state = 'warning'
@@ -126,12 +126,21 @@ class Section:
     # ---------------------------------------------------------------- 매 프레임
     def update(self, dt, game):
         self.watch_breaker(game)
-        if self.state in ('warning', 'done'):
+        if self.state in ('warning', 'done', 'usb', 'end'):
             return
         self.time += dt
         self.common_hints(game)
         if self.state == 'web':
             self.update_web(game)
+        elif self.state == 'trash':
+            if self.quest.update(game):
+                self.clear_trash(game)
+        elif self.state == 'zip':
+            if self.zip_quest.update(dt, game):
+                self.clear_zip(game)
+        elif self.state == 'remove':
+            if self.remove_quest.update(dt, game):
+                self.state = 'end'
         elif self.state == 'appdata':
             self.update_appdata(game)
 
@@ -277,13 +286,47 @@ class Section:
 
     def clear_appdata(self, game):
         import toast
-        self.state = 'done'
         fs.TRASH.locked = False
+        self.start_trash(game)
         saved = sum(1 for m in game.monsters if m.folder is fs.TEMP and getattr(m, 'guard', False) and not m.dead)
         self.save_checkpoint(game)
         toast.show('휴지통 잠금 해제', '블랙홀이 사라지고 휴지통이 열렸습니다.')
         self.report(game, '구간 3 클리어', '파일 융합 블랙홀을 쓰러뜨렸습니다. 휴지통이 열렸습니다.',
-                    '지켜 낸 시스템 파일 %d / %d' % (saved, len(SYS_FILES)), '다음 구간: 휴지통 (준비 중)')
+                    '지켜 낸 시스템 파일 %d / %d' % (saved, len(SYS_FILES)), '다음 구간: 휴지통 - 지워진 그림판 도구를 찾으세요.')
+
+    # ---------------------------------------------------------------- 구간 4
+    def start_trash(self, game):
+        import trash
+        import toast
+        self.state = 'trash'
+        self.quest = trash.quest = trash.Quest()
+        toast.show('구간 4: 휴지통', '휴지통에서 지워진 그림판 도구를 복원하세요 (오른쪽 클릭 → 복원).', icon='recycle_bin')
+
+    def clear_trash(self, game):
+        self.save_checkpoint(game)
+        self.report(game, '구간 4 클리어', '폭주 팔레트를 쓰러뜨렸습니다. USB 드라이브 (E:) 안을 볼 수 있습니다.',
+                    '다음 구간: 메신저 · VS Code - 나를 압축하는 방법을 찾아야 한다.')
+        self.start_zip(game)
+
+    # ---------------------------------------------------------------- 구간 5
+    def start_zip(self, game):
+        import messenger
+        import toast
+        self.state = 'zip'
+        self.zip_quest = messenger.quest = messenger.Quest()
+        toast.show('구간 5: 메신저 · VS Code', '카카오톡에 새 메시지가 올 것 같습니다.', icon='kakao')
+
+    def clear_zip(self, game):
+        self.save_checkpoint(game)
+        self.report(game, '구간 5 클리어', '압축 기능을 얻었습니다. Z 키로 압축하고 풀 수 있습니다.',
+                    '마지막 구간: 작업 표시줄 USB 아이콘 → 안전하게 제거')
+        self.start_remove(game)
+
+    # ---------------------------------------------------------------- 구간 6
+    def start_remove(self, game):
+        import remove
+        self.state = 'remove'
+        self.remove_quest = remove.quest = remove.Quest()
 
     def skip_to(self, game, state):
         """테스트 · 디버그용: 그 구간이 막 시작된 상태로 바로 간다"""
