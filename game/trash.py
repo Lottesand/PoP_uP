@@ -146,3 +146,64 @@ class Blob:
             gfx.fill(self.x - 8, self.y - 8, 16, 16, c)
             gfx.fill(self.x - 4, self.y + 8, 8, 6, c)
         gfx.pop_clip()
+
+
+class Palette(Monster):
+    """그림판 색 팔레트가 폭주했다. 공중에 떠서 창 배경색을 제멋대로 바꾼다.
+    몸의 물감 칸 다섯 개가 약점: 무기 색과 배경색이 같을 때 그 색 칸만 부서진다. 다 부수면 쓰러진다.
+    페인트통으로 배경을 다시 칠해 남은 칸 색으로 맞추는 게 요령"""
+    boss = True
+    title = '폭주 팔레트'
+    w, h = 240, 160
+    WELL_HP = 90
+    contact_damage = 10
+
+    def __init__(self, folder, rx, ry=0.0):
+        super().__init__(folder, rx, ry)
+        self.wells = {e: self.WELL_HP for e, c, n in pb.PAINTS}
+        self.max_hp = self.hp = self.WELL_HP * len(self.wells)
+        self.recolor_t, self.warn = 2.0, None       # 다음 색 바꾸기까지, 바꿀 색 (깜빡이는 예고)
+        self.attack_t, self.state, self.timer = 2.5, 'float', 0.0
+        self.sweep_y = None
+        self.immune_t = 0.0
+        self.placed = False
+
+    @property
+    def phase(self):
+        return 2 if self.hp <= self.max_hp // 2 else 1
+
+    def hit(self, damage, kind, from_x):
+        """무기 색 = 배경색인 공격만, 그 색 칸을 깎는다 (노란 무기 + 노란 배경 = 노란 칸)"""
+        e = pb.attack_element(kind)
+        if e is None or e != pb.paint_of(self.win) or self.wells.get(e, 0) <= 0:
+            self.immune_t = 0.5
+            self.why = ('그 색 칸은 이미 부서졌다' if e and e == pb.paint_of(self.win) else
+                        '무기 색과 배경색이 같아야 한다')
+            sound.play('click')
+            return
+        self.wells[e] = max(0, self.wells[e] - damage)
+        self.hp = sum(self.wells.values())
+        self.flash = 0.12
+        if self.wells[e] == 0:
+            sound.play('boom')
+            self.broke = e
+        if self.hp <= 0:
+            self.dead = True
+
+    def update(self, dt, game):
+        self.flash = max(0.0, self.flash - dt)
+        self.immune_t = max(0.0, self.immune_t - dt)
+        self.anim_t += dt
+        self.stun = self.burn = self.slow = 0.0
+        l, b, w, h = self.area()
+        if not self.placed:
+            self.rx, self.ry, self.placed = (w - self.w) / 2, h - self.h - 30, True
+        if getattr(self, 'broke', None):
+            game.effects.append(Popup(self.win, *self.center(), '%s 칸 파괴!' % pb.NAME[self.broke], pb.COLOR[self.broke], 22))
+            game.impact(0.08, 0.3, 8)
+            self.broke = None
+        # 둥실둥실 좌우로
+        self.rx = (w - self.w) / 2 + math.sin(self.anim_t * 0.7) * (w - self.w) * 0.42
+        self.ry = max(0, h - self.h - 30 + math.sin(self.anim_t * 1.6) * 20)
+        self.recolor(dt, game)
+        self.attack(dt, game)
