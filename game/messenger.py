@@ -333,3 +333,23 @@ def editor_click(app, mx, my, game):
         quest.run(app, game)
         return True
     return False
+
+
+# ==================================================================== 압축된 포인터 (zip 파일 모습)
+ZIP_ROWS = ['..######....', '.########...', '############', '############', '#####..#####', '#####..#####',
+            '############', '#####..#####', '#####..#####', '############', '#####..#####', '############',
+            '############', '############']
+
+
+def draw_zipped(x, y, t, face):
+    """압축된 포인터: 노란 폴더 + 지퍼, 얼굴은 그대로"""
+    px = 4
+    l, b = x + 1, y + int(abs(math.sin(t * 6)) * 3)
+    for r, row in enumerate(ZIP_ROWS):
+        for c, ch in enumerate(row):
+            if ch == '#':
+                gfx.fill(l + c * px, b + (len(ZIP_ROWS) - 1 - r) * px, px, px,
+                         (240, 190, 40) if r > 1 else (220, 160, 20))
+    for i in range(7):                                     # 지퍼
+        gfx.fill(l + 20, b + 4 + i * 7, 8, 4, (70, 70, 70) if i % 2 else (210, 210, 210))
+    gfx.text(face, l + 24, b + 30, 11, BLACK, FONT_BOLD, align='center')
