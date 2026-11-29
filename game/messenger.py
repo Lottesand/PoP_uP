@@ -259,3 +259,77 @@ def draw_chat(app, l, b, w, h):
     gfx.text('전송', l + w - 42, b + 26, 12, (120, 110, 60), align='center')
     uiblocks.add('send', l + w - 70, b + 10, 56, 32)
     return True
+
+
+# ==================================================================== VS Code 편집기
+def draw_editor(app, l, b, w, h):
+    """compress.py 탭이 있으면 탭 · 코드 · ▶ · 터미널을 그린다 (아니면 False)"""
+    app.content = (0, 0, 0, 0)
+    if quest is None or not quest.opened:
+        return False
+    top = b + h
+    tabs = ['escape.py', CODE_FILE]
+    app.tab_rects = []
+    for i, name in enumerate(tabs):
+        x = l + 248 + i * 140
+        on = getattr(app, 'tab', CODE_FILE) == name
+        gfx.fill(x, top - 35, 140, 35, (30, 30, 30) if on else (45, 45, 45))
+        gfx.text(name, x + 20, top - 17, 13, WHITE if on else (150, 150, 150))
+        app.tab_rects.append(((x, top - 35, 140, 35), name))
+        uiblocks.add('tab:' + name, x, top - 35, 140, 35)
+    gfx.fill(l + 528, top - 35, w - 528, 35, (37, 37, 38))
+    app.run_rect = (l + w - 44, top - 31, 28, 28)
+    gfx.play_triangle(l + w - 30, top - 17, 14, (115, 201, 145))
+    uiblocks.add('run', *app.run_rect)
+    if getattr(app, 'tab', CODE_FILE) != CODE_FILE:
+        return False                                       # escape.py는 원래대로
+    term_h = 110
+    app.content = (l + 248, b + 22 + term_h, w - 248, h - 22 - term_h - 35)
+    app.code_top = top - 60
+    for i, (s, bug) in enumerate(COMPRESS):
+        y = app.line_y(i)
+        broken = bug and i not in quest.fixed
+        if bug and i in quest.fixed:
+            gfx.fill(l + 248, y - 11, w - 248, 22, (30, 70, 40))
+        elif broken and quest.bugs_out:
+            gfx.fill(l + 248, y - 11, w - 248, 22, (90, 30, 30))
+            for x in range(int(l + 310), int(l + 310 + gfx.text_width(s, 13)), 6):
+                gfx.fill(x, y - 10, 3, 2, (240, 70, 70))      # 빨간 물결 밑줄
+        gfx.text(str(i + 1), l + 290, y, 13, (133, 133, 133), align='right')
+        text = FIXED[i] if bug and i in quest.fixed else s
+        color = (140, 220, 160) if bug and i in quest.fixed else (212, 212, 212)
+        gfx.text(text, l + 310, y, 13, color)
+    # 터미널
+    tb = b + 22
+    gfx.fill(l + 248, tb, w - 248, term_h, (24, 24, 24))
+    gfx.line(l + 248, tb + term_h, l + w, tb + term_h, (70, 70, 70))
+    gfx.text('터미널', l + 260, tb + term_h - 12, 11, (187, 187, 187))
+    for i, s in enumerate(quest.output):
+        c = (240, 110, 110) if 'Error' in s else (140, 220, 160) if '해금' in s or '완료' in s else (204, 204, 204)
+        gfx.text(s, l + 260, tb + term_h - 32 - i * 18, 12, c)
+    return True
+
+
+def line_y(app, i):
+    return app.code_top - i * LINE_H
+
+
+def editor_platforms(app):
+    """코드 줄 몇 개는 밟을 수 있는 발판 (버그를 쫓아 올라간다)"""
+    if quest is None or not quest.opened or getattr(app, 'tab', CODE_FILE) != CODE_FILE:
+        return []
+    l, b, w, h = app.content
+    return [(l + 40, l + 560, app.line_y(i) - 12) for i in (1, 4, 6, 8)]
+
+
+def editor_click(app, mx, my, game):
+    inside = lambda r: r[0] <= mx < r[0] + r[2] and r[1] <= my < r[1] + r[3]
+    for r, name in getattr(app, 'tab_rects', []):
+        if inside(r):
+            app.tab = name
+            return True
+    if quest is not None and quest.opened and inside(getattr(app, 'run_rect', (0, 0, 0, 0))):
+        app.tab = CODE_FILE
+        quest.run(app, game)
+        return True
+    return False
