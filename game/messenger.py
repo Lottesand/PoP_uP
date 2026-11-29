@@ -205,3 +205,57 @@ class Quest:
 
 def usb_drive():
     return next(n for n in fs.ROOT.children if n.kind == fs.DRIVE and n.custom_icon == 'usb')
+
+
+# ==================================================================== 카카오톡 대화창
+def draw_chat(app, l, b, w, h):
+    """대화가 시작됐으면 대화창을 그린다 (아니면 False: 원래 로그인 화면)"""
+    if quest is None:
+        return False
+    top = b + h
+    quest.unread = 0
+    gfx.fill(l, b, w, h, KAKAO_BG)
+    gfx.fill(l, top - 56, w, 56, (169, 189, 206))
+    gfx.round_rect(l + 12, top - 48, 40, 40, 14, (240, 240, 240))
+    gfx.symbol(chr(0xE77B), l + 32, top - 28, 18, (150, 150, 150))
+    gfx.text(CONTACT, l + 62, top - 28, 15, BLACK, FONT_BOLD)
+    uiblocks.add('chat-head', l + 12, top - 48, 40, 40)
+    app.steps = []
+    y = top - 70
+    shown = []
+    for who, text in quest.messages:                     # 아래에서 위로 쌓으려고 높이를 먼저 잰다
+        lines = gfx.wrap(text, w - 140, 13, max_lines=4) if who != 'file' else [text]
+        shown.append((who, lines))
+    total = sum(len(ls) * 20 + 22 for who, ls in shown)
+    y = min(top - 70, b + 64 + total)
+    for who, lines in shown:
+        bh = len(lines) * 20 + 12
+        bw = max(gfx.text_width(s, 13) for s in lines) + 24
+        if who == 'me':
+            x = l + w - 14 - bw
+            gfx.round_rect(x, y - bh, bw, bh, 8, KAKAO_YELLOW)
+        elif who == 'file':
+            bw = 200
+            x = l + 60
+            gfx.round_rect(x, y - 56, bw, 56, 8, WHITE)
+            gfx.icon('vscode', 32, x + 10, y - 46)
+            gfx.text(lines[0], x + 52, y - 20, 13, BLACK, FONT_BOLD)
+            gfx.text('저장됨 · 바탕 화면', x + 52, y - 40, 11, (130, 130, 130))
+            app.steps.append((x, x + bw, y))
+            y -= 66
+            continue
+        else:
+            x = l + 60
+            gfx.round_rect(l + 12, y - 40, 40, 40, 14, (240, 240, 240))
+            gfx.round_rect(x, y - bh, bw, bh, 8, WHITE)
+        for i, s in enumerate(lines):
+            gfx.text(s, x + 12, y - 16 - i * 20, 13, BLACK)
+        app.steps.append((x, x + bw, y))                  # 말풍선 윗면은 발판
+        uiblocks.add('bubble:%d' % len(app.steps), x, y - bh, bw, bh)
+        y -= bh + 10
+    gfx.fill(l, b, w, 52, WHITE)
+    gfx.text('파일을 끌어다 놓으면 보낼 수 있습니다', l + 16, b + 26, 12, (160, 160, 160))
+    gfx.round_rect(l + w - 70, b + 10, 56, 32, 6, KAKAO_YELLOW)
+    gfx.text('전송', l + w - 42, b + 26, 12, (120, 110, 60), align='center')
+    uiblocks.add('send', l + w - 70, b + 10, 56, 32)
+    return True
