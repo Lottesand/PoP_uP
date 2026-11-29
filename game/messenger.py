@@ -103,3 +103,105 @@ class CodeBug(Monster):
         if self.immune_t > 0:
             gfx.text('중단점으로만!', x + w / 2, y + h + 14, 12, (255, 200, 200), FONT_BOLD, align='center')
         gfx.pop_clip()
+
+
+# ==================================================================== 진행
+class Quest:
+    def __init__(self):
+        self.messages = []              # 화면에 나온 말 (보낸 사람, 내용)
+        self.queue = list(HELLO)        # 앞으로 나올 말
+        self.wait = 1.2
+        self.sent = False
+        self.received = None            # 받은 compress.py 노드
+        self.opened = False             # VS Code에 compress.py 탭이 있는가
+        self.ran = 0                    # ▶ 실행 횟수
+        self.output = []                # 터미널 출력 줄
+        self.fixed = set()
+        self.bugs_out = False
+        self.unlocked = False
+        self.unread = 0
+        usb = usb_drive()
+        if not any(n.name == SEND_NAME for n in usb.children):
+            usb.add(fs.Node(SEND_NAME, fs.FILE, lines=['[포인터 v1.0 설계도]', '몸: 48x64', '표정: @_@  #_#  x_x',
+                                                       '만든 사람: PC 주인']))
+
+    def update(self, dt, game):
+        import toast
+        if self.queue:
+            self.wait -= dt
+            if self.wait <= 0:
+                who, text, gap = self.queue.pop(0)
+                self.messages.append((who, text))
+                self.unread += 1
+                sound.play('notify')
+                if who == 'file':
+                    self.deliver(game)
+                if self.queue:
+                    self.wait = self.queue[0][2]
+                elif not self.sent:
+                    toast.show('카카오톡 - %s' % CONTACT, text, 'USB (E:)의 파일을 대화창에 끌어다 놓아 보내 보세요.',
+                               icon='kakao')
+        return self.unlocked
+
+    def send(self, node):
+        """대화창에 파일을 끌어다 놓았다"""
+        self.messages.append(('me', node.name))
+        sound.play('click')
+        if node.name == SEND_NAME and not self.sent:
+            self.sent = True
+            self.queue, self.wait = list(REPLY), REPLY[0][2]
+        elif not self.sent:
+            self.queue.append(('owner', '그건 뭐예요? 무서운데...', 1.2))
+            if len(self.queue) == 1:
+                self.wait = 1.2
+        return True
+
+    def deliver(self, game):
+        """주인이 보낸 compress.py가 바탕 화면에 저장된다"""
+        import toast
+        import desktop
+        node = fs.Node(CODE_FILE, fs.FILE, icon='vscode', lines=[s for s, bug in COMPRESS])
+        node.code = True
+        used = {n.pos for n in fs.DESKTOP_FOLDER.children if n.pos is not None}
+        fs.DESKTOP_FOLDER.add(node)
+        node.pos = desktop.nearest_free(used, (1, 1))
+        self.received = node
+        toast.show('파일을 받았습니다', '%s - 바탕 화면에 저장됨' % CODE_FILE, 'VS Code에 끌어다 놓거나 더블클릭해서 여세요.',
+                   icon='vscode')
+
+    # ---------------------------------------------------------------- VS Code
+    def open_code(self, app):
+        if self.received is None:
+            return False
+        self.opened = True
+        app.tab = CODE_FILE
+        return True
+
+    def run(self, app, game):
+        """▶ 실행: 고치지 않은 줄이 있으면 오류와 함께 버그가 기어 나온다"""
+        self.ran += 1
+        left = [i for i, (s, bug) in enumerate(COMPRESS) if bug and i not in self.fixed]
+        if left:
+            i = left[0]
+            self.output = ['> python compress.py', '  File "compress.py", line %d' % (i + 1), ERRORS[i],
+                           '오류 줄의 버그를 디버그 건(중단점)으로 잡으세요. (%d개 남음)' % len(left)]
+            sound.play('error')
+            if not self.bugs_out:
+                self.bugs_out = True
+                for j in left:
+                    bug = CodeBug(j)
+                    bug.rx = 40 + j * 37 % 300
+                    game.monsters.append(bug)
+                game.section.hint('codebug', '코드 속 버그', '오류 줄을 기어 다니는 버그는 디버그 건의 중단점으로만 잡힙니다.',
+                                  'VS Code 왼쪽 [실행 및 디버그] 아이콘을 뜯으면 디버그 건.')
+            return
+        self.output = ['> python compress.py', 'pointer.zip 생성 완료 (64KB → 16KB)', '압축 기능이 해금되었습니다. [Z] 키로 압축 · 풀기']
+        if not self.unlocked:
+            self.unlocked = True
+            import player
+            player.Pointer.can_zip = True
+            sound.play('startup')
+
+
+def usb_drive():
+    return next(n for n in fs.ROOT.children if n.kind == fs.DRIVE and n.custom_icon == 'usb')
