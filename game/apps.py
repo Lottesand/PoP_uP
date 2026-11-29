@@ -248,9 +248,36 @@ class VSCode(App):
     debug_taken = False                 # [\uC2E4\uD589 \uBC0F \uB514\uBC84\uADF8] \uC544\uC774\uCF58\uC744 \uB72F\uC5B4 \uAC14\uB294\uAC00 (\uB514\uBC84\uADF8 \uAC74)
     debug_rect = (0, 0, 0, 0)
 
+    content = (0, 0, 0, 0)              # compress.py를 열면 편집 영역 (코드 버그가 산다)
+
+    @property
+    def node(self):
+        import messenger
+        return messenger.CODE_NODE
+
     def touches_debug(self, mx, my):
         l, b, w, h = self.debug_rect
         return not self.debug_taken and l - 6 <= mx < l + w + 6 and b - 6 <= my < b + h + 6
+
+    def accept_file(self, node):
+        """파일을 끌어다 놓았다: compress.py면 탭으로 연다"""
+        import messenger
+        if getattr(node, 'code', False) and messenger.quest is not None:
+            return messenger.quest.open_code(self)
+        return False
+
+    def line_y(self, i):
+        import messenger
+        return messenger.line_y(self, i)
+
+    def platforms(self):
+        import messenger
+        return messenger.editor_platforms(self)
+
+    def mouse_down(self, mx, my, now):
+        import messenger
+        import play_mode
+        messenger.editor_click(self, mx, my, play_mode)
 
     def draw(self, l, b, w, h, active):
         import debuggun
@@ -276,11 +303,14 @@ class VSCode(App):
                 gfx.fill(l + 48, top - 54 - i * 22, 200, 22, (55, 55, 61))
             gfx.text(name, l + 76, top - 43 - i * 22, 13, (204, 204, 204))
             uiblocks.add('file:' + name, l + 50, top - 54 - i * 22, 196, 22)
-        gfx.fill(l + 248, top - 35, 140, 35, (30, 30, 30))
-        gfx.fill(l + 388, top - 35, w - 388, 35, (37, 37, 38))
-        gfx.text('escape.py', l + 268, top - 17, 13, WHITE)
-        uiblocks.add('tab', l + 248, top - 35, 140, 35)
-        for i, row in enumerate(CODE):
+        import messenger
+        handled = messenger.draw_editor(self, l, b, w, h)
+        if not handled and not (messenger.quest and messenger.quest.opened):
+            gfx.fill(l + 248, top - 35, 140, 35, (30, 30, 30))
+            gfx.fill(l + 388, top - 35, w - 388, 35, (37, 37, 38))
+            gfx.text('escape.py', l + 268, top - 17, 13, WHITE)
+            uiblocks.add('tab', l + 248, top - 35, 140, 35)
+        for i, row in enumerate(CODE if not handled else []):
             y = top - 60 - i * 20
             gfx.text(str(i + 1), l + 290, y, 13, (133, 133, 133), align='right')
             if i == 1:
@@ -301,7 +331,20 @@ class Kakao(App):
     key, title, icon = 'kakao', '카카오톡', 'kakao'
     size = (380, 600)
 
+    steps = []
+
+    def platforms(self):
+        return self.steps                       # 말풍선 윗면
+
+    def accept_file(self, node):
+        """파일을 대화창에 끌어다 놓으면 보낸다"""
+        import messenger
+        return messenger.quest.send(node) if messenger.quest is not None else False
+
     def draw(self, l, b, w, h, active):
+        import messenger
+        if messenger.draw_chat(self, l, b, w, h):
+            return
         gfx.fill(l, b, w, h, (254, 229, 0))
         cx, cy = l + w / 2, b + h * 0.62
         gfx.icon('kakao', 48, cx - 24, cy - 24)
