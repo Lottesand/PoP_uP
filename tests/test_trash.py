@@ -173,3 +173,53 @@ P.take_weapon(pics[0]); P.swap_pocket(); P.swap_pocket()
 for m in mobs:
     ghost.paint = m.element
     m.hit(999, 'drawing:' + m.element, 0)
+step(0.2)
+check('all icons down: a memo tells the hint color', 0 in Q.cleared and any(n.name == '메모.txt' for n in ghost.children))
+nxt = Q.folders[1]
+ghost.paint = 'fire'
+frame()
+check('the next white folder stays hidden in the wrong color', nxt not in [n for n, r in tw.app.items])
+ghost.paint = trash.STAGES[0][3]
+frame()
+check('and appears in the hint color', nxt in [n for n, r in tw.app.items])
+# 2 · 3단계는 건너뛴다
+for st in (1, 2):
+    tw.app.open(Q.folders[st]); step(0.2)
+    for m in [m for m in pm.monsters if isinstance(m, trash.FlyIcon) and m.folder is Q.folders[st]]:
+        m.dead = True
+    step(0.1)
+    Q.folders[st].paint = trash.STAGES[st][3]
+check('three stages: red, blue, green', [trash.STAGES[i][1] for i in range(3)] == ['fire', 'ice', 'leaf'] and Q.cleared == {0, 1, 2})
+tw.app.open(Q.room)
+step(0.3)
+boss = Q.boss
+check('the last white folder holds the runaway palette', isinstance(boss, trash.Palette) and boss.win is tw)
+P.invincible = 9999
+seen = set()
+boss.recolor_t = 0.5
+for _ in range(60 * 12):
+    pm.hitstop = 0
+    pm.update(); seen.add(pb.paint_of(tw))
+check('it keeps repainting the window by itself', len(seen) >= 3)
+e = pb.paint_of(tw)
+other = next(k for k in boss.wells if k != e)
+hp = boss.wells[other]
+boss.hit(20, 'drawing:' + other, 0)
+check('a weapon of another color does nothing', boss.wells[other] == hp and boss.wells[e] == boss.WELL_HP)
+boss.hit(20, 'drawing:' + e, 0)
+check('weapon color = background color breaks that color well only', boss.wells[e] < boss.WELL_HP and boss.wells[other] == hp)
+boss.wells[e] = 0; boss.hp = sum(boss.wells.values())
+hp = boss.hp; boss.hit(20, 'drawing:' + e, 0)
+check('a broken color does nothing (repaint it yourself)', boss.hp == hp and boss.immune_t > 0)
+frame()
+for k in list(boss.wells):
+    tw.app.node.paint = k
+    boss.recolor_t = 99
+    boss.hit(999, 'drawing:' + k, 0)
+step(0.3)
+usb = next(n for n in fs.ROOT.children if n.custom_icon == 'usb')
+check('palette down: USB drive (E:) can be opened', boss.dead and not usb.locked and usb.children)
+check('section 4 clear, section 5 starts', S.state == 'zip' and any(w.app.title == '구간 4 클리어' for w in pm.wm.windows))
+close_canvas()
+print('%d/%d passed' % (sum(ok), len(ok)))
+sys.exit(0 if all(ok) else 1)
