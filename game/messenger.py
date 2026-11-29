@@ -46,3 +46,60 @@ ERRORS = {4: 'SyntaxError: \'(\' was never closed', 5: 'SyntaxError: invalid syn
 LINE_H = 24
 
 quest = None
+
+
+# ==================================================================== 버그 몬스터 (코드 줄에 산다)
+class CodeBug(Monster):
+    """오류 줄을 기어 다니는 버그. 디버그 건의 중단점에만 잡힌다 (그 밖의 공격은 '무효')"""
+    w, h = 40, 22
+    max_hp = 12
+    contact_damage = 6
+
+    def __init__(self, line):
+        super().__init__(CODE_NODE, 40, 0)
+        self.line = line
+        self.dir = random.choice((-1, 1))
+        self.speed = random.uniform(60, 110)
+        self.immune_t = 0.0
+
+    def hit(self, damage, kind, from_x):
+        if kind != 'breakpoint':
+            self.immune_t = 0.6
+            sound.play('click')
+            return
+        super().hit(damage, kind, from_x)
+        self.vx = 0
+        if self.dead and quest is not None:
+            quest.fixed.add(self.line)
+            sound.play('ding')
+
+    def update(self, dt, game):
+        self.flash = max(0.0, self.flash - dt)
+        self.immune_t = max(0.0, self.immune_t - dt)
+        self.anim_t += dt
+        if self.stun > 0:
+            self.stun -= dt
+            return
+        l, b, w, h = self.area()
+        self.ry = self.win.app.line_y(self.line) - b - self.h / 2
+        self.rx += self.dir * self.speed * dt * (0.4 if self.slow > 0 else 1)
+        self.slow = max(0.0, self.slow - dt)
+        if self.rx < 30 or self.rx > min(w - self.w, 520):
+            self.dir = -self.dir
+            self.rx = min(max(self.rx, 30), min(w - self.w, 520))
+
+    def draw(self):
+        gfx.push_clip(*self.area())
+        x, y, w, h = self.rect()
+        c = WHITE if self.flash > 0 else (90, 200, 90) if self.stun > 0 else (230, 60, 60)
+        legs = 2 if int(self.anim_t * 10) % 2 else 0
+        for i in range(3):
+            gfx.fill(x + 6 + i * 12, y - 2 + (legs if i % 2 else 2 - legs), 4, 4, (40, 40, 40))
+            gfx.fill(x + 6 + i * 12, y + h - 2 - (legs if i % 2 else 2 - legs), 4, 4, (40, 40, 40))
+        gfx.fill(x + 4, y + 2, w - 8, h - 4, c)
+        head = x + w - 8 if self.dir > 0 else x
+        gfx.fill(head, y + 6, 8, 10, (40, 40, 40))
+        gfx.fill(head + (4 if self.dir > 0 else 0), y + 14, 4, 4, WHITE)
+        if self.immune_t > 0:
+            gfx.text('중단점으로만!', x + w / 2, y + h + 14, 12, (255, 200, 200), FONT_BOLD, align='center')
+        gfx.pop_clip()
