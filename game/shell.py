@@ -64,6 +64,9 @@ def drop(node, mx, my):
     import desktop
     if on_player is not None and on_player(node, mx, my):
         return True                     # 그림 파일을 포인터 위에 놓으면 무기로 장착 (파일은 그 자리에 남는다)
+    win, part = wm.hit(mx, my)
+    if win is not None and part[0] == 'client' and hasattr(win.app, 'accept_file'):
+        return win.app.accept_file(node)    # 카카오톡에 보내기 · VS Code에서 열기 (파일은 그대로)
     target, cell = drop_target(mx, my, node)
     if target is None:
         return False
@@ -79,6 +82,11 @@ def drop_label(node, mx, my):
     """끌고 있는 동안 커서 옆 안내: '→ 바탕 화면(으)로 이동'"""
     if over_player is not None and over_player(node, mx, my):
         return '+ 포인터에게 무기로 장착'
+    win, part = wm.hit(mx, my)
+    if win is not None and part[0] == 'client' and win.app.group == 'kakao':
+        return '→ %s에게 보내기' % __import__('messenger').CONTACT
+    if win is not None and part[0] == 'client' and win.app.group == 'vscode' and getattr(node, 'code', False):
+        return '→ VS Code에서 열기'
     target, cell = drop_target(mx, my, node)
     if target is None or target is node.parent:
         return None
@@ -163,6 +171,9 @@ def open_node(node):
         open_key(node.app)
     elif node is fs.BREAKER:
         open_key('breaker')
+    elif getattr(node, 'code', False):
+        open_key('vscode')                  # compress.py는 VS Code로
+        wm.find('vscode').app.accept_file(node)
     elif getattr(node, 'picture', None) is not None:
         photos.open_picture(wm, node)
     elif node.custom_icon in (None, 'text_file'):
