@@ -93,3 +93,83 @@ frame()
 names = [n.name for n, r in tw.app.items]
 check('on a painted trash the lonely white folder shows up', '흰 폴더' in names)
 gl, gb, gw, gh = next(r for n, r in tw.app.items if n.name == '흰 폴더')
+c = pixel(gl + gw / 2, gb + gh - 30)
+check('and it is still white', min(c) > 240)
+pm.mouse_down(tw.x + 400, tw.y + 300)
+check('painting the same color again turns it white again', fs.TRASH.paint is None)
+fs.TRASH.paint = 'fire'
+frame()
+ghost = Q.folders[0]
+tw.app.open(ghost)
+step(0.2)
+check('opening it restores it to the desktop and goes in: a red folder', ghost.parent is fs.DESKTOP_FOLDER
+      and tw.app.node is ghost and pb.paint_of(tw) == 'fire')
+mobs = [m for m in pm.monsters if isinstance(m, trash.FlyIcon) and m.folder is ghost]
+check('torn ribbon icons fly around in it', len(mobs) == len(trash.STAGES[0][2]) and all(m.win is tw for m in mobs))
+blue = next(m for m in mobs if m.element == 'ice')
+hp = blue.hp; blue.hit(10, 'drawing:fire', 0)
+check('a blue icon ignores a red weapon on a red background', blue.hp == hp and blue.immune_t > 0)
+red = next(m for m in mobs if m.element == 'fire')
+hp = red.hp; red.hit(10, 'drawing:ice', 0)
+check('a red icon ignores a blue weapon even on red', red.hp == hp)
+red.hit(10, 'poke', 0)
+check('and plain pokes', red.hp == hp)
+red.hit(10, 'drawing:fire', 0)
+check('red weapon + red background hits the red icon', red.hp == hp - 10)
+# 색 배경 원거리 공격: 그림 무기를 휘두르면 배경색 탄이 함께
+P.take_weapon(fs.DOCUMENTS.children[1].children[0].picture)
+check('the bucket goes to the pocket when a drawing is picked', P.has('drawing') and P.pocket is B)
+P.enter(tw, (tw.app.content[0] + 80, tw.app.content[1] + 20))
+shots = {}
+own = P.weapon.element
+ghost.paint = 'shock' if own != 'shock' else 'ice'
+P.swing_cd = 0; pm.thrown.clear(); pm.poke(P.x + 400, P.y + 80)
+check('a weapon on a different color background stays melee only', not any(isinstance(t, pb.PaintShot) for t in pm.thrown))
+for e in ('fire', 'ice', 'leaf', 'shock', 'heavy'):
+    ghost.paint = e
+    P.weapon.element = e                          # 무기 속성과 배경색이 같을 때만
+    P.swing_cd = 0
+    pm.thrown.clear()
+    pm.poke(P.x + 400, P.y + 80)
+    shots[e] = [t for t in pm.thrown if isinstance(t, pb.PaintShot)]
+P.weapon.element = own
+check('weapon color = background color fires that ranged shot', all(shots[e] and shots[e][0].element == e for e in shots)
+      and len(shots['ice']) == 3)
+ghost.paint = None
+P.swing_cd = 0; pm.thrown.clear(); pm.poke(P.x + 400, P.y + 80)
+check('white background: melee only', not any(isinstance(t, pb.PaintShot) for t in pm.thrown))
+ghost.paint = 'fire'
+P.weapon.element = 'fire'
+x, y = red.center()
+P.swing_cd = 0; pm.thrown.clear()
+P.x, P.y = tw.app.content[0] + 10, y - 32
+pm.poke(x, y)
+hp = red.hp
+step(0.3)
+check('the fire laser hits from afar', red.hp < hp)
+check('R swaps back to the bucket', P.swap_pocket() and P.has('bucket') and P.pocket.kind == 'drawing')
+P.swap_pocket()
+# 무기 칸 규칙: 한 칸은 늘 페인트통
+pics = [n.picture for n in fs.DOCUMENTS.children[1].children[:2]]
+P.swap_pocket()                               # 페인트통을 든 채로
+P.take_weapon(pics[1])
+check('picking a drawing while holding the bucket: drawing in hand, bucket in pocket, old drawing gone',
+      P.weapon is pics[1] and P.pocket is B and P.other is pics[1])
+P.swap_pocket(); P.swap_pocket()
+P.take_weapon(pics[0])
+check('never two drawings at once (any order, any R presses)', P.bucket is B and P.other is pics[0]
+      and sum(1 for w in (P.weapon, P.pocket) if w is not None and w.kind == 'drawing') == 1)
+P.swap_pocket()
+check('E drops the other weapon, never the bucket', P.drop_weapon() and P.weapon is B and P.pocket is None
+      and not P.drop_weapon() and P.has('bucket'))
+P.take_weapon(pics[0])
+pm.player.dead = True
+pm.respawn(); P = pm.player
+check('the bucket survives a blue screen', P.bucket is B and P.other is None)
+pm.key_down(pm.SDLK_LSHIFT) if P.mode == 'off' else None
+P.enter(tw, (tw.app.content[0] + 80, tw.app.content[1] + 20))
+P.take_weapon(pics[0]); P.swap_pocket(); P.swap_pocket()
+# 잡몹 다 잡기 → 메모 → 힌트 색으로 칠해야 다음 흰 폴더
+for m in mobs:
+    ghost.paint = m.element
+    m.hit(999, 'drawing:' + m.element, 0)
