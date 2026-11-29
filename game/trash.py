@@ -473,3 +473,20 @@ class Quest:
             unlock_usb()
             return True
         return False
+
+
+def unlock_usb():
+    usb = next(n for n in fs.ROOT.children if n.kind == fs.DRIVE and n.custom_icon == 'usb')
+    usb.locked = False
+    if not usb.children:
+        usb.add(fs.Node('탈출구.txt', fs.FILE, lines=['이 드라이브로 나가려면 크기를 줄여야 한다.',
+                                                    '압축된 포인터만 통과할 수 있다. (.zip)']))
+        usb.add(fs.Node('pointer_home', children=[]))
+
+
+def open_ghost(node):
+    """흰 폴더를 열면 복원된다 (휴지통에 있던 첫 폴더는 원래 자리로 나온다)"""
+    if node.parent is fs.TRASH:
+        fs.restore(node)
+    node.ghost = False
+    return node
