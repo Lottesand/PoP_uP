@@ -180,6 +180,7 @@ def draw_button(name, cx, cy, scale=1.0, xscale=1.0):
 
 # ==================================================================== 포인터
 class Pointer:
+    can_zip = False                     # 구간 5에서 compress.py를 고쳐 실행하면 True (Z: 압축 · 풀기)
     def __init__(self, x=160, y=TASKBAR_H):
         self.x, self.y = x, y           # 왼쪽 아래
         self.vx = self.vy = 0.0
@@ -196,6 +197,8 @@ class Pointer:
         self.facing = 1
         self.hp = MAX_HP
         self.held = None                # 들고 있는 버튼 이름
+        self.zipped = False             # 압축된 모습 (공격할 수 없다)
+        self.pocket = None              # 페인트통과 함께 들고 다니는 무기 (R로 바꿔 든다)
         self.weapon = None              # 특수 무기 하나: 그림(drawing.Drawing) 또는 디버그 건(debuggun.DebugGun)
         self.shot_cd = self.f5_cd = self.recoil = 0.0
         self.dash_speed = DASH_SPEED
@@ -935,6 +938,12 @@ class Pointer:
             # 대쉬 잔상: 지나온 자리에 옅은 포인터
             sprites.pointer().draw(self.mode, FACES[self.face()], 'jump', 0, tx + PW / 2, ty, self.facing < 0,
                                    0.45 - i * 0.13)
+        if self.zipped:
+            import messenger
+            messenger.draw_zipped(self.x, self.y, self.anim_t, self.face())
+            if self.inside:
+                gfx.pop_clip()
+            return
         shake = math.sin(self.fail_t * 80) * 4 if self.fail_t > 0 else 0
         lunge = 0.0
         if self.poke_t > 0:

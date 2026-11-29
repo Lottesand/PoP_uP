@@ -109,6 +109,10 @@ def resume():
 
 def respawn():
     global player, dead_t
+    zipped = player.zipped
+    bucket = player.bucket                  # 페인트통은 다시 시작해도 남는다
+    if player.other is not None:
+        player.other.drop()                 # 다른 무기는 제자리로 (디버그 건 아이콘 · 사진 창)
     player = Pointer(*checkpoint)
     thrown.clear()
     dead_t = 0.0
@@ -258,6 +262,11 @@ def mouse_down(mx, my):
         return
     if player.mode == 'on':
         close_menus()
+        if player.zipped:
+            return                              # 압축된 동안은 공격할 수 없다
+        if player.has('bucket'):
+            paint_click(mx, my)
+            return
         if not player.grab(mx, my, wm) and not take_picture(mx, my) and not grab_block(mx, my):
             poke(mx, my)
         return
@@ -393,6 +402,14 @@ def key_down(key):
         switch_mode()
     elif key == SDLK_e:
         player.drop_weapon()
+    elif key == SDLK_r:
+        player.swap_pocket()
+    elif key == SDLK_z:
+        if player.toggle_zip():
+            px, py = player.center()
+            effects.append(Ring(player.win if player.inside else player.layer, px, py, 50, (240, 190, 40),
+                                clip=player.inside))
+            sound.play('eat' if player.zipped else 'throw')
     elif key == SDLK_q:
         held = player.held
         if player.eat():
