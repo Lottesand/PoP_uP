@@ -114,6 +114,9 @@ def respawn():
     if player.other is not None:
         player.other.drop()                 # 다른 무기는 제자리로 (디버그 건 아이콘 · 사진 창)
     player = Pointer(*checkpoint)
+    if bucket is not None:
+        player.take_weapon(bucket)
+    player.zipped = zipped
     thrown.clear()
     dead_t = 0.0
     section.deaths += 1
@@ -227,6 +230,9 @@ def taskbar_click(name):
         open_panel(name)
         return
     close_menus()
+    if name == 'usb' and section.state == 'remove':
+        remove.quest.tray(sys.modules[__name__])
+        return
     if name == 'usb':
         sound.play('usb')
         toast.show('USB 대용량 저장 장치', '지금은 장치를 제거할 수 없습니다.' if taskbar.usb_locked
@@ -258,6 +264,8 @@ def menu_click(mx, my):
 def mouse_down(mx, my):
     now = get_time()
     textbox.set_focus(None)            # 입력란을 다시 누르면 그 프로그램이 다시 잡는다
+    if remove.locked() and player.mode == 'off' and blocked_click(mx, my):
+        return
     if shell.menu is None and overlay_down(mx, my):
         return
     if player.mode == 'on':
@@ -316,6 +324,14 @@ def blocked_click(mx, my):
 
 
 def right_down(mx, my):
+    if player.mode == 'off' and remove.locked():
+        return                                  # 오른쪽 클릭 메뉴로 창 닫기도 막는다
+    if player.mode == 'on' and player.zipped:
+        return
+    if player.mode == 'on' and player.has('bucket'):
+        player.weapon.wheel = True              # 누르고 있는 동안 원형 색 메뉴
+        player.weapon.pick = None
+        return
     if player.mode == 'on':
         t = player.throw(mx, my) or player.throw_weapon(mx, my)
         if t:
@@ -475,8 +491,8 @@ def win_key(event):
     if not win_down or event.type != SDL_KEYDOWN:
         return False
     win_combo = True
-    if event.repeat:
-        return True
+    if event.repeat or remove.locked():
+        return True                         # CMD 폭주 중에는 윈도우 키 조합도 막힌다
     if event.key == SDLK_i:
         close_menus()
         shell.open_settings()
@@ -1003,6 +1019,8 @@ def draw_scene():
     taskbar.draw(wm, start.open, panel.key if panel else None)
     player.draw_hud()
     draw_boss_bar()
+    if remove.quest is not None:
+        remove.quest.draw_overlay()
     toast.draw()
     start.draw()
     if panel is not None:

@@ -334,9 +334,39 @@ class Section:
         if state in ('web', 'appdata'):
             apps.Browser.online = game.taskbar.online = True
             self.start_web(game)
-        if state == 'appdata':
+        if state in ('appdata', 'trash'):
             self.dino = type('Dead', (), {'dead': True})()
             self.clear_web(game)
+        if state == 'remove':
+            import trash
+            import player
+            for m in game.monsters:
+                if m.folder in (fs.TEMP, fs.APPDATA, fs.ROAMING, fs.LOCAL):
+                    m.dead = True
+            fs.TRASH.locked = False
+            trash.unlock_usb()
+            player.Pointer.can_zip = True
+            self.start_remove(game)
+            for win in list(game.wm.windows):
+                if win.app.title.startswith('구간'):
+                    game.wm.close(win)
+        if state == 'zip':
+            import trash
+            for m in game.monsters:
+                if m.folder in (fs.TEMP, fs.APPDATA, fs.ROAMING, fs.LOCAL):
+                    m.dead = True
+            fs.TRASH.locked = False
+            trash.unlock_usb()
+            self.start_zip(game)
+            for win in list(game.wm.windows):
+                if win.app.title.startswith('구간'):
+                    game.wm.close(win)
+        if state == 'trash':
+            for m in game.monsters:
+                if m.folder in (fs.TEMP, fs.APPDATA, fs.ROAMING, fs.LOCAL):
+                    m.dead = True
+            fs.TRASH.locked = False
+            self.start_trash(game)
             for win in list(game.wm.windows):
                 if win.app.title.startswith('구간'):
                     game.wm.close(win)

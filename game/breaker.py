@@ -71,11 +71,16 @@ class Breaker(App):
         return [(l, l + w, b + h) for l, b, w, h in self.buttons.values()]
 
     def stepped_by(self, player):
-        l, b, w, h = self.buttons['on']
-        return self.enabled('on') and abs(player.y - (b + h)) < 1 and player.x + 42 > l and player.x + 6 < l + w
+        """창 안에서 살아 있는 단추([켜기] 또는 [끄기]) 위에 섰는가"""
+        for name in ('on', 'off'):
+            l, b, w, h = self.buttons[name]
+            if self.enabled(name) and abs(player.y - (b + h)) < 1 and player.x + 42 > l and player.x + 6 < l + w:
+                self.stepped = name
+                return True
+        return False
 
     def press(self):
-        self.press_button('on')
+        self.press_button(getattr(self, 'stepped', 'on'))
 
     # ---------------------------------------------------------------- 그리기
     def draw(self, l, b, w, h, active):

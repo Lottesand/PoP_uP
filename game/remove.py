@@ -300,3 +300,72 @@ class Quest:
         toast.show('연결이 끊겼습니다', 'CMD의 명령 줄들이 버그로 변했습니다.', '디버그 건(중단점)으로 하나씩 고치세요.', icon='terminal')
         if not self.bugged:
             self.finish(game)
+
+    def fix(self, key):
+        self.fixed.add(key)
+        sound.play('ding')
+        self.undo(key)
+
+    def undo(self, key, game=None):
+        if key == 'color':
+            self.color = False
+        elif key == 'start':
+            self.wobble = False
+        elif key == 'shutdown':
+            self.countdown = None
+        elif key == 'move':
+            for n in self.hidden:
+                if n.parent is None:
+                    fs.DESKTOP_FOLDER.add(n)
+            self.hidden = []
+            for n, p in self.saved_pos.items():
+                if n.parent is fs.DESKTOP_FOLDER:
+                    n.pos = p
+            self.saved_pos = {}
+
+    def undo_all(self, game):
+        for key in ('color', 'start', 'shutdown', 'move'):
+            self.undo(key)
+
+    def finish(self, game):
+        import toast
+        self.phase = 'ready'
+        self.undo_all(game)
+        sound.play('usb')
+        toast.show('CMD를 고쳤습니다', '마우스 버튼이 다시 풀렸습니다.', '압축(Z)한 뒤 작업 표시줄 USB 아이콘 → 안전하게 제거', icon='usb')
+
+    # ---------------------------------------------------------------- USB 아이콘
+    def tray(self, game):
+        """작업 표시줄 USB 아이콘을 눌렀다"""
+        import toast
+        import power_mode
+        if self.phase == 'idle':
+            self.start(game)
+        elif self.phase in ('ready', 'done'):
+            if not game.player.zipped:
+                sound.play('error')
+                toast.show('USB 대용량 저장 장치', '포인터가 너무 커서 USB로 옮길 수 없습니다.', 'Z 키로 압축하세요.', icon='usb')
+                return
+            self.phase = 'done'
+            game.taskbar.usb_locked = False
+            power_mode.start('ending')
+
+    # ---------------------------------------------------------------- 화면 위 이상
+    def draw_overlay(self):
+        if self.color:                                   # color 4f: 화면이 붉게 뒤집힌다
+            gfx.tint(0, 0, W, H, (255, 150, 150))
+            for y in range(0, H, 8):
+                gfx.fill(0, y, W, 2, (80, 0, 0, 40))
+        if self.countdown is not None:
+            m, s = divmod(int(self.countdown + 0.999), 60)
+            w = 520
+            gfx.fill((W - w) // 2, H - 56, w, 44, (0, 0, 0, 200))
+            gfx.frame((W - w) // 2, H - 56, w, 44, (255, 80, 80), 2)
+            gfx.text('Windows가 %d:%02d 후에 다시 시작됩니다' % (m, s), W / 2, H - 34, 18, WHITE, FONT_BOLD, align='center')
+        if locked() and int(self.next_t * 2) % 2 == 0 and self.phase == 'chaos' and self.online():
+            gfx.symbol(chr(0xE72E), 30, H - 30, 18, (255, 90, 90))
+
+
+CREDITS = ['PoP_uP', '', '2D 게임 프로그래밍 기말 과제', '', '기획 · 프로그래밍 · 그림', '(이름)', '',
+           '사용한 것', 'Python 3 · pico2d · SDL2', 'Segoe UI · 맑은 고딕 (Windows 글꼴)', '',
+           '바탕화면을 탈출해 준 포인터에게', '고마워요!']
