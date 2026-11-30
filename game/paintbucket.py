@@ -40,6 +40,27 @@ def set_paint(win, element):
         win.paint = element
 
 
+def shade(c, k):
+    """어둡게 (k = 남길 밝기)"""
+    return tuple(int(v * k) for v in c)
+
+
+def tint(c, k):
+    """하얗게 섞기 (k = 흰색 비율)"""
+    return tuple(int(v + (255 - v) * k) for v in c)
+
+
+def snap4(v):
+    return int(v) // 4 * 4
+
+
+def outlined(x, y, s, color, edge):
+    """4px 칸에 맞춘 네모 하나: 2px 테두리 + 속 (같은 색 배경에서도 보이게)"""
+    l, b = snap4(x - s / 2), snap4(y - s / 2)
+    gfx.fill(l - 2, b - 2, s + 4, s + 4, edge)
+    gfx.fill(l, b, s, s, color)
+
+
 def element_at(win):
     return paint_of(win)
 
@@ -250,24 +271,60 @@ class PaintShot:
                 self.blast(self.game)
             self.dead = True
 
+    # 같은 색 배경 위에서도 보이게: 진한 테두리 → 속성 색 → 하얀 심지 (색 테마는 그대로)
     def draw(self):
         gfx.push_clip(*self.win.client_rect())
         c = COLOR[self.element]
+        dark, light = shade(c, 0.28), tint(c, 0.55)
         e = self.element
-        if e == 'fire':                                  # 손에서 끝까지 이어진 레이저
+        pulse = int(self.age * 30) % 2
+        if self.age < 0.09:                              # 쏘는 순간 손끝에서 터지는 고리
+            r = 10 + self.age * 260
+            for i in range(10):
+                a = i * math.pi / 5
+                outlined(self.x0 + math.cos(a) * r, self.y0 + math.sin(a) * r, 6, light, dark)
+        if e == 'fire':                                  # 손에서 끝까지 이어진 굵은 레이저
             n = max(1, int(math.hypot(self.x - self.x0, self.y - self.y0) / 6))
             fade = max(0.0, 1 - self.age / self.life)
-            for i in range(n + 1):
-                x = self.x0 + (self.x - self.x0) * i / n
-                y = self.y0 + (self.y - self.y0) * i / n
-                gfx.fill(int(x) // 4 * 4 - 4, int(y) // 4 * 4 - 4, 8, 8, c + (int(230 * fade),))
-                gfx.fill(int(x) // 4 * 4 - 2, int(y) // 4 * 4 - 2, 4, 4, (255, 240, 200, int(255 * fade)))
+            pts = [(self.x0 + (self.x - self.x0) * i / n, self.y0 + (self.y - self.y0) * i / n) for i in range(n + 1)]
+            for x, y in pts:
+                gfx.fill(snap4(x) - 8, snap4(y) - 8, 16, 16, dark + (int(220 * fade),))
+            for x, y in pts:
+                gfx.fill(snap4(x) - 6, snap4(y) - 6, 12, 12, c + (int(255 * fade),))
+            for x, y in pts:
+                gfx.fill(snap4(x) - 2 - pulse * 2, snap4(y) - 2 - pulse * 2, 4 + pulse * 4, 4 + pulse * 4,
+                         (255, 250, 220, int(255 * fade)))
+            for i in range(4):                           # 끝에서 튀는 불똥
+                a = self.age * 40 + i * 1.6
+                outlined(self.x + math.cos(a) * 14, self.y + math.sin(a) * 14, 6, tint(c, 0.3), dark)
         else:
-            for i, (x, y) in enumerate(self.trail[1:]):
-                gfx.fill(int(x) // 4 * 4 - 2, int(y) // 4 * 4 - 2, 6, 6, c + (180 - i * 22,))
-            s = {'ice': 10, 'leaf': 10, 'shock': 12, 'heavy': 20}[e]
-            gfx.fill(int(self.x - s / 2) // 4 * 4, int(self.y - s / 2) // 4 * 4, s, s, c)
-            gfx.fill(int(self.x - s / 4) // 4 * 4, int(self.y) // 4 * 4, max(4, s // 2), 4, WHITE)
+            for i, (x, y) in enumerate(self.trail[1:]):  # 꼬리: 진한 테두리가 있는 빛 조각
+                s = max(4, 10 - i)
+                gfx.fill(snap4(x) - s // 2 - 2, snap4(y) - s // 2 - 2, s + 4, s + 4, dark + (200 - i * 24,))
+                gfx.fill(snap4(x) - s // 2, snap4(y) - s // 2, s, s, light + (220 - i * 24,))
+            a = math.atan2(self.vy, self.vx)
+            if e == 'ice':                               # 진행 방향으로 뾰족한 고드름
+                for k, s in ((-12, 6), (-6, 10), (0, 12), (6, 8), (12, 4)):
+                    outlined(self.x + math.cos(a) * k, self.y + math.sin(a) * k, s, light, dark)
+                outlined(self.x, self.y, 4, WHITE, WHITE)
+            elif e == 'leaf':                            # 빙글빙글 도는 잎 네 장 + 씨앗
+                for i in range(4):
+                    b = self.age * 12 + i * math.pi / 2
+                    outlined(self.x + math.cos(b) * 9, self.y + math.sin(b) * 9, 8, light, dark)
+                outlined(self.x, self.y, 10, c, dark)
+                outlined(self.x, self.y, 4, WHITE, WHITE)
+            elif e == 'shock':                           # 지직거리는 번개 공
+                for i in range(3):
+                    j = random.uniform(-8, 8)
+                    outlined(self.x - math.cos(a) * (8 + i * 8) + j, self.y - math.sin(a) * (8 + i * 8) - j, 6,
+                             light, dark)
+                outlined(self.x, self.y, 16, c, dark)
+                outlined(self.x, self.y, 8 + pulse * 4, WHITE, WHITE)
+            else:                                        # 묵직한 포탄
+                outlined(self.x, self.y, 24, c, dark)
+                outlined(self.x - 4, self.y + 4, 8, light, light)
+                b = self.age * 8
+                outlined(self.x + math.cos(b) * 8, self.y + math.sin(b) * 8, 4, WHITE, WHITE)
         gfx.pop_clip()
 
 
@@ -290,11 +347,13 @@ class Bolt:
             self.pts = [(x0 + (x1 - x0) * i / n + random.uniform(-10, 10), y0 + (y1 - y0) * i / n + random.uniform(-10, 10))
                         for i in range(n + 1)]
         gfx.push_clip(*self.win.client_rect())
-        for (ax, ay), (bx, by) in zip(self.pts, self.pts[1:]):
-            m = max(1, int(math.hypot(bx - ax, by - ay) / 4))
-            for i in range(m + 1):
-                gfx.fill(int(ax + (bx - ax) * i / m) // 4 * 4, int(ay + (by - ay) * i / m) // 4 * 4, 4, 4,
-                         COLOR['shock'])
+        c = COLOR['shock']
+        for layer, (s, col) in enumerate(((10, shade(c, 0.28)), (6, c), (2, WHITE))):     # 테두리 → 노랑 → 흰 심지
+            for (ax, ay), (bx, by) in zip(self.pts, self.pts[1:]):
+                m = max(1, int(math.hypot(bx - ax, by - ay) / 4))
+                for i in range(m + 1):
+                    x, y = snap4(ax + (bx - ax) * i / m), snap4(ay + (by - ay) * i / m)
+                    gfx.fill(x - s // 2 + 2, y - s // 2 + 2, s, s, col)
         gfx.pop_clip()
 
 
