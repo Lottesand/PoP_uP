@@ -328,7 +328,7 @@ class Settings(App):
                    ('Shift', '공격 모드 전환'), ('E', '무기 버리기'), ('Q', '먹어서 HP 회복')])
         self.head('Windows 단축키')
         self.rows([('Win', '시작 메뉴'), ('Win + I', '설정'), ('Win + E', '파일 탐색기'), ('Win + D', '바탕 화면 보기'),
-                   ('Win + A', '알림 센터'), ('Win + S', '검색'), ('Win + Tab', '작업 보기'), ('Alt + Tab', '창 전환')])
+                   ('Win + A', '알림 센터'), ('Win + S', '검색'), ('Win + Tab', '작업 보기'), ('Alt + Tab', '창 전환'), ('Win + Shift + S', '화면 캡처 (그림 무기)')])
 
     def page_net(self):
         online = APPS['browser'].online

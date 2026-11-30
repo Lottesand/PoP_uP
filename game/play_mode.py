@@ -15,6 +15,7 @@ import flyouts
 import power_mode
 import paintbucket
 import remove
+import snip
 import settings
 import sound
 import toast
@@ -502,6 +503,10 @@ def win_key(event):
     elif event.key == SDLK_d:
         close_menus()
         show_desktop()
+    elif event.key == SDLK_s and event.mod & KMOD_SHIFT:
+        close_menus()
+        snip.begin()                        # Win + Shift + S: 캡처 도구
+        win_down = False                    # 윈도우 키를 떼는 건 캡처 중에 일어난다: 눌린 채로 남지 않게
     elif event.key in (SDLK_a, SDLK_s, SDLK_TAB):
         open_panel({SDLK_a: 'action', SDLK_s: 'search', SDLK_TAB: 'taskview'}[event.key])
     elif event.key == SDLK_l:
@@ -541,12 +546,34 @@ def wheel(dy):
         wm.wheel(mouse[0], mouse[1], dy)
 
 
+def snip_event(event):
+    """캡처 중에는 마우스 · Esc를 캡처 도구가 가져간다"""
+    if event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
+        snip.cancel()
+    elif event.type in (SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP):
+        mx, my = event.x, H - 1 - event.y
+        snip.mouse_move(mx, my)
+        if event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
+            snip.mouse_down(mx, my)
+        elif event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_RIGHT:
+            snip.cancel()
+        elif event.type == SDL_MOUSEBUTTONUP and event.button == SDL_BUTTON_LEFT:
+            snip.mouse_up(mx, my)
+    elif event.type == SDL_KEYUP and event.key in PLAYER_KEYS:
+        player.key(PLAYER_KEYS[event.key], False)
+
+
 def handle_events():
     global idle_t
     for event in textbox.get_events():
         idle_t = 0.0
         if event.type == SDL_QUIT:
             game_framework.quit()
+        elif event.type in (SDL_KEYDOWN, SDL_KEYUP) and event.key == SDLK_PRINTSCREEN:
+            if not remove.locked():
+                snip.begin()                    # PrtSc: 캡처 도구 (윈도우가 먼저 가져가면 안 올 수도 있다)
+        elif snip.active():
+            snip_event(event)
         elif event.type in (SDL_KEYDOWN, SDL_KEYUP) and (alt_key(event) or win_key(event)):
             if game_framework.stack[-1] is not sys.modules[__name__]:
                 return                  # 잠금 화면으로 넘어갔다
@@ -583,6 +610,11 @@ def handle_events():
 
 def update():
     global cursor_hidden, dead_t, hitstop, shake_t, idle_t
+    if snip.active():
+        if cursor_hidden:
+            cursor_hidden = False
+            show_cursor()
+        return                              # 캡처하는 동안 화면이 멈춘다
     dt = min(game_framework.frame_time, 1 / 30)
     display.tick()
     dialog = wm.find('confirm:display')
@@ -1008,6 +1040,8 @@ def render():
         ox = oy = 0
     draw_scene()
     uiblocks.capture_pending(ox, oy)        # 이번 프레임에 뜯은 UI 조각의 모습을 떠 둔다
+    snip.grab()                             # 캡처 시작: 이 화면을 떠서 멈춘다
+    snip.draw()
     SDL_RenderSetViewport(pico2d.pico2d.renderer, None)
 
 
