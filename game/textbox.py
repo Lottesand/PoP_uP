@@ -82,6 +82,7 @@ class TextBox:
         self.row = len(self.lines) - 1
         self.col = len(self.lines[self.row])
         self.comp = ''                 # 조합 중인 한글 (아직 확정 전)
+        self.anchor = None             # 고르기 시작한 자리 (줄, 칸). None이면 고른 글자 없음
         self.dirty = False
         self.blink0 = time.time()
 
@@ -94,6 +95,60 @@ class TextBox:
         self.row = len(self.lines) - 1
         self.col = len(self.lines[self.row])
         self.comp = ''
+        self.anchor = None
+
+    # ---------------------------------------------------------------- 고르기
+    def selection(self):
+        """고른 범위 ((줄, 칸), (줄, 칸)) 앞 → 뒤. 없으면 None"""
+        if self.anchor is None or self.anchor == (self.row, self.col):
+            return None
+        return tuple(sorted((self.anchor, (self.row, self.col))))
+
+    def selected_text(self):
+        sel = self.selection()
+        if sel is None:
+            return ''
+        (r0, c0), (r1, c1) = sel
+        if r0 == r1:
+            return self.lines[r0][c0:c1]
+        return '\n'.join([self.lines[r0][c0:]] + self.lines[r0 + 1:r1] + [self.lines[r1][:c1]])
+
+    def delete_selection(self):
+        sel = self.selection()
+        self.anchor = None
+        if sel is None:
+            return False
+        (r0, c0), (r1, c1) = sel
+        self.lines[r0:r1 + 1] = [self.lines[r0][:c0] + self.lines[r1][c1:]]
+        self.row, self.col = r0, c0
+        self.dirty = True
+        return True
+
+    def select_all(self):
+        self.anchor = (0, 0)
+        self.row = len(self.lines) - 1
+        self.col = len(self.lines[self.row])
+
+    def copy(self):
+        import clipboard
+        if self.selection():
+            clipboard.set_text(self.selected_text())
+            return True
+        return False
+
+    def cut(self):
+        if self.copy():
+            self.delete_selection()
+            return True
+        return False
+
+    def paste(self):
+        import clipboard
+        s = clipboard.get_text()
+        if s:
+            self.insert(s if self.multiline else s.replace('\n', ' '))
+            return True
+        return False
 
     def select_all_end(self):
         self.row = len(self.lines) - 1
@@ -101,6 +156,7 @@ class TextBox:
 
     # ---------------------------------------------------------------- 입력
     def insert(self, s):
+        self.delete_selection()                 # 고른 글자는 새 글자로 바뀐다
         self.comp = ''
         for i, part in enumerate(s.split('\n')):
             if i:
@@ -122,6 +178,29 @@ class TextBox:
 
     def key(self, sym, mod=0):
         """처리한 키면 True"""
+        if mod & KMOD_CTRL:
+            if sym == SDLK_a:
+                self.select_all()
+            elif sym == SDLK_c:
+                self.copy()
+            elif sym == SDLK_x:
+                self.cut()
+            elif sym == SDLK_v:
+                self.paste()
+            else:
+                return False
+            self.blink0 = time.time()
+            return True
+        moves = (SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_HOME, SDLK_END)
+        if sym in moves:
+            if mod & KMOD_SHIFT:
+                if self.anchor is None:
+                    self.anchor = (self.row, self.col)      # Shift + 이동: 고르기
+            else:
+                self.anchor = None
+        elif sym in (SDLK_BACKSPACE, SDLK_DELETE) and self.delete_selection():
+            self.blink0 = time.time()
+            return True
         line = self.lines[self.row]
         if sym == SDLK_BACKSPACE:
             if self.col > 0:
@@ -172,20 +251,43 @@ class TextBox:
         self.blink0 = time.time()
         return True
 
-    def click(self, x, y, left, top, line_h, size):
-        """화면 (x, y)를 눌렀다: 그 자리로 커서를 옮긴다"""
-        self.row = min(len(self.lines) - 1, max(0, int((top - y) // line_h)))
-        line = self.lines[self.row]
+    def pos_at(self, x, y, left, top, line_h, size):
+        """화면 (x, y)에 해당하는 (줄, 칸). 글자 가운데를 넘으면 다음 칸"""
+        row = min(len(self.lines) - 1, max(0, int((top - y) // line_h)))
+        line = self.lines[row]
         col = 0
-        while col < len(line) and gfx.text_width(line[:col + 1], size) <= x - left:
+        while col < len(line) and (gfx.text_width(line[:col], size) + gfx.text_width(line[:col + 1], size)) / 2 <= x - left:
             col += 1
-        self.col = col
+        return row, col
+
+    def click(self, x, y, left, top, line_h, size):
+        """화면 (x, y)를 눌렀다: 그 자리로 커서를 옮기고 고른 글자를 푼다"""
+        self.row, self.col = self.pos_at(x, y, left, top, line_h, size)
+        self.anchor = (self.row, self.col)          # 끌면 여기서부터 고른다
+        self.blink0 = time.time()
+
+    def drag_to(self, x, y, left, top, line_h, size):
+        """누른 채 끌었다: 누른 자리부터 여기까지 고른다"""
+        if self.anchor is None:
+            self.anchor = (self.row, self.col)
+        self.row, self.col = self.pos_at(x, y, left, top, line_h, size)
         self.blink0 = time.time()
 
     # ---------------------------------------------------------------- 그리기
     def draw(self, left, top, line_h, size, color=TEXT, focused=False, first=0, rows=None):
         """top = 첫 줄 윗변. first부터 rows줄만 그린다 (메모장 스크롤)"""
         last = len(self.lines) if rows is None else min(len(self.lines), first + rows)
+        sel = self.selection()
+        if sel is not None:                         # 고른 글자: 파란 바탕
+            (r0, c0), (r1, c1) = sel
+            for i in range(max(first, r0), min(last, r1 + 1)):
+                line = self.lines[i]
+                a = c0 if i == r0 else 0
+                z = c1 if i == r1 else len(line)
+                x0 = left + gfx.text_width(line[:a], size)
+                x1 = left + gfx.text_width(line[:z], size) + (6 if i < r1 else 0)
+                cy = top - (i - first) * line_h - line_h / 2
+                gfx.fill(x0, cy - line_h / 2 + 1, max(2, x1 - x0), line_h - 2, (0, 120, 215, 110))
         for i in range(first, last):
             cy = top - (i - first) * line_h - line_h / 2
             line = self.lines[i]

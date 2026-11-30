@@ -145,11 +145,58 @@ class Notepad(App):
         self.node.lines = list(self.box.lines)
         self.box.dirty = False
 
+    menus = []
+    selecting = False
+
+    def text_origin(self):
+        l, b, w, h = self.area
+        return l + 6, b + h - 4 + self.first * self.LINE_H
+
     def mouse_down(self, mx, my, now):
+        for name, (ml, mb, mw, mh) in self.menus:
+            if ml <= mx < ml + mw and mb <= my < mb + mh:
+                self.menu(name, ml, mb)
+                return
         l, b, w, h = self.area
         if l <= mx < l + w and b <= my < b + h:
             textbox.set_focus(self.box)
-            self.box.click(mx, my, l + 6, b + h - 4 + self.first * self.LINE_H, self.LINE_H, self.FONT_SIZE)
+            left, top = self.text_origin()
+            self.box.click(mx, my, left, top, self.LINE_H, self.FONT_SIZE)
+            self.selecting = True
+
+    def mouse_drag(self, mx, my):
+        """누른 채 끌면 글자를 고른다"""
+        if self.selecting:
+            left, top = self.text_origin()
+            self.box.drag_to(mx, my, left, top, self.LINE_H, self.FONT_SIZE)
+
+    def mouse_up(self, mx, my):
+        self.selecting = False
+
+    def menu(self, name, x, y):
+        import shell
+        from context_menu import Item, SEP
+        box = self.box
+        has = box.selection() is not None
+        if name.startswith('파일'):
+            items = [Item('저장(S)   Ctrl+S', self.save)]
+        elif name.startswith('편집'):
+            items = [Item('잘라내기(T)   Ctrl+X', box.cut, enabled=has), Item('복사(C)   Ctrl+C', box.copy, enabled=has),
+                     Item('붙여넣기(P)   Ctrl+V', box.paste), Item('삭제(L)   Del', box.delete_selection, enabled=has), SEP,
+                     Item('모두 선택(A)   Ctrl+A', box.select_all)]
+        else:
+            return
+        textbox.set_focus(box)
+        shell.show_menu(items, x, y)
+
+    def context(self, mx, my):
+        from context_menu import Item, SEP
+        box = self.box
+        has = box.selection() is not None
+        textbox.set_focus(box)
+        return [Item('잘라내기(T)', box.cut, enabled=has), Item('복사(C)', box.copy, enabled=has),
+                Item('붙여넣기(P)', box.paste), Item('삭제(D)', box.delete_selection, enabled=has), SEP,
+                Item('모두 선택(A)', box.select_all)]
 
     def wheel(self, dy):
         self.first = max(0, min(len(self.box.lines) - 1, self.first - dy * 3))
@@ -158,9 +205,11 @@ class Notepad(App):
         top = b + h
         gfx.fill(l, b, w, h, WHITE)
         x = l + 8
+        self.menus = []
         for m in ('파일(F)', '편집(E)', '서식(O)', '보기(V)', '도움말(H)'):
             tw = gfx.text(m, x, top - 10, 12)
             uiblocks.add('menu:' + m, x - 5, top - 20, tw + 10, 20)
+            self.menus.append((m, (x - 5, top - 20, tw + 10, 20)))
             x += tw + 14
         gfx.line(l, top - 20, l + w, top - 20, (240, 240, 240))
         # 글자 영역: 커서가 보이도록 위아래로 넘긴다
