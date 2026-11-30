@@ -139,3 +139,91 @@ class BugLine(Monster):
         if self.immune_t > 0:
             gfx.text('중단점으로만!', x + w / 2, y + h + 14, 12, (255, 200, 200), FONT_BOLD, align='center')
         gfx.pop_clip()
+
+
+# ==================================================================== 진행
+class Quest:
+    """phase: idle(USB 아이콘 기다림) → chaos(명령 폭주, 마우스 잠김) → fix(인터넷 끊김, 버그 줄 고치기) → ready(안전하게 제거)"""
+
+    def __init__(self):
+        self.phase = 'idle'
+        self.reset_state()
+
+    def reset_state(self):
+        self.shown = []                 # CMD에 찍힌 (명령 키, 줄)
+        self.next_t = 1.5
+        self.bugged, self.fixed = set(), set()
+        self.color = self.wobble = False
+        self.countdown = None
+        self.popups = []
+        self.hidden = []                # move로 숨긴 바탕 화면 아이콘
+        self.saved_pos = {}             # move로 섞기 전 자리
+        self.cmd = self.breaker = None
+        self.wobble_t = 0.0
+
+    @staticmethod
+    def online():
+        return apps.Browser.online
+
+    def left(self):
+        return len(self.bugged - self.fixed)
+
+    # ---------------------------------------------------------------- 시작 · 재부팅
+    def start(self, game):
+        import toast
+        self.phase = 'chaos'
+        self.reset_state()
+        apps.Browser.online = game.taskbar.online = True
+        self.cmd = game.wm.open(RogueCmd())
+        sound.play('error')
+        toast.show('USB 대용량 저장 장치', '장치를 제거할 수 없습니다: cmd.exe가 사용 중입니다.',
+                   '마우스로 버튼을 누를 수 없습니다. 포인터로 직접 밟으세요.', icon='usb')
+
+    def reboot(self, game):
+        """카운트다운이 끝났다: 재부팅 화면 → 구간 6 처음부터"""
+        import game_framework
+        import boot_mode
+        self.undo_all(game)
+        for win in list(game.wm.windows):
+            game.wm.close(win)
+        for m in game.monsters:
+            if isinstance(m, BugLine):
+                m.dead = True
+        game.player.dead = False
+        game.player.hp = max(game.player.hp, 50)
+        self.phase = 'idle'
+        boot_mode.reboot = True
+        game_framework.push_mode(boot_mode)
+        self.after_reboot = True
+
+    # ---------------------------------------------------------------- 매 프레임
+    def update(self, dt, game):
+        if getattr(self, 'after_reboot', False):
+            self.after_reboot = False
+            self.start(game)
+            return False
+        if self.phase in ('idle', 'ready', 'done'):
+            return self.phase == 'done'
+        if self.cmd not in game.wm.windows:              # 닫혀도 다시 뜬다
+            self.cmd = game.wm.open(RogueCmd())
+        if self.countdown is not None:
+            self.countdown -= dt
+            if self.countdown <= 0:
+                self.reboot(game)
+                return False
+        if self.wobble:
+            self.wobble_t += dt
+            for i, win in enumerate(self.popups):
+                if win in game.wm.windows:              # 경고창이 천천히 흔들린다 (위에 선 포인터도 같이)
+                    win.x = STAIRS[i][0] + int(math.sin(self.wobble_t * 0.9 + i) * 40)
+        if self.phase == 'chaos':
+            if self.online():
+                self.next_t -= dt
+                if self.next_t <= 0:
+                    self.next_t = GAP
+                    self.run_next(game)
+            else:
+                self.cut(game)
+        elif self.phase == 'fix' and not self.left():
+            self.finish(game)
+        return False
