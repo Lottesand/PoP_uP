@@ -87,6 +87,8 @@ def drop_label(node, mx, my):
         return '→ %s에게 보내기' % __import__('messenger').CONTACT
     if win is not None and part[0] == 'client' and win.app.group == 'vscode' and getattr(node, 'code', False):
         return '→ VS Code에서 열기'
+    if win is not None and part[0] == 'client' and win.app.group == 'paint' and getattr(node, 'picture', None) is not None:
+        return '→ 그림판에서 편집'
     target, cell = drop_target(mx, my, node)
     if target is None or target is node.parent:
         return None
