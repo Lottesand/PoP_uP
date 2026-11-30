@@ -437,7 +437,7 @@ def key_down(key):
         if shell.menu or start.open or panel:
             close_menus()
         else:
-            game_framework.quit()
+            power_mode.start('sleep')           # 일시정지 = 절전 (아무 키 → 잠금 화면 → 로그인하면 이어서)
     elif key == SDLK_DELETE:
         app = wm.active.app if wm.active else None
         if app is not None and hasattr(app, 'delete_selected'):
