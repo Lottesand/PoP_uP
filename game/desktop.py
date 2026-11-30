@@ -5,6 +5,7 @@ import gfx
 import fs
 import settings
 import shell
+import clipboard
 from context_menu import Item, SEP
 from config import *
 
@@ -186,8 +187,10 @@ class Desktop:
         self.focused = True
         self.selected = node
         if node is not None:
+            group = self.picked if node in self.picked else [node]
             return [Item('열기(O)', lambda: shell.open_node(node), bold=True), SEP,
-                    Item('잘라내기(T)'), Item('복사(C)'), SEP, Item('바로 가기 만들기(S)'),
+                    Item('잘라내기(T)', lambda: clipboard.cut(group), enabled=fs.deletable(node)),
+                    Item('복사(C)', lambda: clipboard.copy(group)), SEP, Item('바로 가기 만들기(S)'),
                     Item('삭제(D)', lambda: self.delete(node), enabled=fs.deletable(node)),
                     Item('이름 바꾸기(M)'), SEP, Item('속성(R)')]
         cell = cell_at(mx, my)
@@ -207,11 +210,36 @@ class Desktop:
                 Item('정렬 기준(O)', sub=[Item('이름', noop), Item('크기', noop), Item('항목 유형', noop),
                                        Item('수정한 날짜', noop)]),
                 Item('새로 고침(E)', noop), SEP,
-                Item('붙여넣기(P)'), Item('바로 가기 붙여넣기(S)'), SEP,
+                Item('붙여넣기(P)', lambda: self.paste(cell), enabled=clipboard.can_paste(self.folder)),
+                Item('바로 가기 붙여넣기(S)'), SEP,
                 Item('새로 만들기(X)', sub=[Item('폴더(F)', make(fs.new_folder)), Item('바로 가기(S)'), SEP,
                                          Item('텍스트 문서', make(fs.new_text))]), SEP,
                 Item('디스플레이 설정(D)', lambda: shell.open_settings('display')),
                 Item('개인 설정(R)', lambda: shell.open_settings('background'))]
+
+    def paste(self, cell=None):
+        """붙여넣은 아이콘은 cell(없으면 빈칸) 근처에 놓는다"""
+        out = clipboard.paste(self.folder)
+        used = {n.pos for n in self.folder.children if n.pos is not None and n not in out}
+        for n in out:
+            n.pos = None
+            n.pos = nearest_free(used, cell or (0, 0))
+            used.add(n.pos)
+        if out:
+            self.selected, self.picked = out[-1], list(out) if len(out) > 1 else []
+        return out
+
+    def shortcut(self, key):
+        from sdl2 import SDLK_c, SDLK_x, SDLK_v
+        group = self.picked if self.picked else [self.selected] if self.selected else []
+        if key == SDLK_c and group:
+            return clipboard.copy(group)
+        if key == SDLK_x and group:
+            return clipboard.cut(group)
+        if key == SDLK_v:
+            self.paste()
+            return True
+        return False
 
     def delete(self, node):
         if fs.delete(node) and self.selected is node:

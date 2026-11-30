@@ -516,8 +516,10 @@ def win_key(event):
 
 def ctrl_shortcut(event):
     """Ctrl + 키를 맨 위 창의 앱에 먼저 준다 (Chrome의 Ctrl+T/W/N/L 등). 가져갔으면 True"""
-    if not event.mod & KMOD_CTRL or event.repeat or wm.active is None:
+    if not event.mod & KMOD_CTRL or event.repeat:
         return False
+    if wm.active is None:
+        return desktop.shortcut(event.key) if desktop.focused else False
     hook = getattr(wm.active.app, 'shortcut', None)
     return bool(hook and hook(event.key))
 

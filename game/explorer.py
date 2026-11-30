@@ -3,6 +3,7 @@ import gfx
 import uiblocks
 import fs
 import shell
+import clipboard
 from apps import App
 from context_menu import Item, SEP
 from config import *
@@ -210,9 +211,10 @@ class Explorer(App):
             self.selected = node
             if here.kind == fs.RECYCLE:
                 return [Item('복원(E)', lambda: fs.restore(node), bold=True), SEP,
-                        Item('잘라내기(T)'), SEP, Item('삭제(D)', lambda: self.delete_selected()), SEP, Item('속성(R)')]
+                        Item('잘라내기(T)', lambda: clipboard.cut([node])), SEP, Item('삭제(D)', lambda: self.delete_selected()), SEP, Item('속성(R)')]
             return [Item('열기(O)', lambda: self.open(node), bold=True), SEP,
-                    Item('잘라내기(T)'), Item('복사(C)'), SEP, Item('바로 가기 만들기(S)'),
+                    Item('잘라내기(T)', lambda: clipboard.cut([node]), enabled=fs.deletable(node)),
+                    Item('복사(C)', lambda: clipboard.copy([node])), SEP, Item('바로 가기 만들기(S)'),
                     Item('삭제(D)', lambda: self.delete_selected(), enabled=fs.deletable(node)),
                     Item('이름 바꾸기(M)'), SEP, Item('속성(R)')]
         self.selected = None
@@ -228,10 +230,27 @@ class Explorer(App):
             return run
 
         can = fs.can_modify(here)
-        return view + [Item('붙여넣기(P)'), Item('바로 가기 붙여넣기(S)'), SEP,
+        return view + [Item('붙여넣기(P)', self.paste, enabled=clipboard.can_paste(here)), Item('바로 가기 붙여넣기(S)'), SEP,
                        Item('새로 만들기(X)', sub=[Item('폴더(F)', make(fs.new_folder)), Item('바로 가기(S)'), SEP,
                                                Item('텍스트 문서', make(fs.new_text))], enabled=can),
                        SEP, Item('속성(R)')]
+
+    def paste(self):
+        out = clipboard.paste(self.node)
+        if out:
+            self.selected = out[-1]
+
+    def shortcut(self, key):
+        """Ctrl+C · X · V: 고른 항목 복사 · 잘라내기, 이 폴더에 붙여넣기"""
+        from sdl2 import SDLK_c, SDLK_x, SDLK_v
+        if key == SDLK_c and self.selected is not None:
+            return clipboard.copy([self.selected])
+        if key == SDLK_x and self.selected is not None:
+            return clipboard.cut([self.selected])
+        if key == SDLK_v:
+            self.paste()
+            return True
+        return False
 
     def empty_trash(self):
         for node in list(self.node.children):
