@@ -227,3 +227,76 @@ class Quest:
         elif self.phase == 'fix' and not self.left():
             self.finish(game)
         return False
+
+    def run_next(self, game):
+        done = {k for k, t in self.shown}
+        todo = [c for c in COMMANDS if c[0] not in done]
+        if not todo:                                     # 다 실행했으면 같은 짓을 다시 (섞기 · 흔들기)
+            self.shuffle(game, hide=0)
+            game.impact(0.0, 0.3, 6)
+            return
+        key, text = todo[0]
+        self.shown.append((key, text))
+        sound.play('click')
+        getattr(self, 'do_' + key)(game)
+
+    # ---------------------------------------------------------------- 명령들
+    def do_color(self, game):
+        self.color = True
+        game.impact(0.0, 0.4, 8)
+
+    def do_start(self, game):
+        self.popups = []
+        for i, (x, y) in enumerate(STAIRS):
+            box = apps.MessageBox('경고 %d' % (i + 1), ['포인터가 감지되었습니다.', '이 PC에서 나갈 수 없습니다.'], 'warning',
+                                  pos=(x, y))
+            self.popups.append(game.wm.open(box))
+        self.wobble = True
+        game.wm.focus(self.cmd)
+
+    def do_shutdown(self, game):
+        import toast
+        self.countdown = SHUTDOWN
+        toast.show('로그오프하려고 합니다', 'Windows가 3분 후에 다시 시작됩니다.', '"포인터 제거"', icon='windows_logo')
+
+    def do_move(self, game):
+        self.shuffle(game, hide=3)
+
+    def do_breaker(self, game):
+        import toast
+        game.wm.open(apps.APPS['breaker']())
+        self.breaker = game.wm.find('breaker')
+        x, y, w, h = BREAKER_RECT
+        self.breaker.x, self.breaker.y, self.breaker.w, self.breaker.h = x, y, w, h
+        game.wm.focus(self.cmd)
+        toast.show('인터넷 차단기가 열렸습니다', 'CMD는 인터넷으로 명령을 받고 있습니다.', '차단기 창에 들어가 [끄기]를 밟으세요.', icon='exe')
+
+    def shuffle(self, game, hide):
+        icons = [n for n in fs.DESKTOP_FOLDER.children if n.pos is not None]
+        for n in icons:
+            self.saved_pos.setdefault(n, n.pos)
+        spots = [n.pos for n in icons]
+        random.shuffle(spots)
+        for n, p in zip(icons, spots):
+            n.pos = p
+        for n in random.sample(icons, min(hide, len(icons))):
+            fs.DESKTOP_FOLDER.remove(n)
+            self.hidden.append(n)
+        sound.play('throw')
+
+    # ---------------------------------------------------------------- 끊기 · 고치기
+    def cut(self, game):
+        """인터넷을 끊었다: 명령이 멈추고, 실행된 명령 줄들이 버그가 된다"""
+        import toast
+        self.phase = 'fix'
+        for i, (key, text) in enumerate(self.shown):
+            if key == 'breaker':
+                continue
+            self.bugged.add(key)
+            bug = BugLine(key, i)
+            bug.rx = 60 + i * 83 % 400
+            game.monsters.append(bug)
+        sound.play('error')
+        toast.show('연결이 끊겼습니다', 'CMD의 명령 줄들이 버그로 변했습니다.', '디버그 건(중단점)으로 하나씩 고치세요.', icon='terminal')
+        if not self.bugged:
+            self.finish(game)
