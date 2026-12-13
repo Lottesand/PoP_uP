@@ -221,14 +221,22 @@ def draw_chat(app, l, b, w, h):
     gfx.text(CONTACT, l + 62, top - 28, 15, BLACK, FONT_BOLD)
     uiblocks.add('chat-head', l + 12, top - 48, 40, 40)
     app.steps = []
-    y = top - 70
     shown = []
-    for who, text in quest.messages:                     # 아래에서 위로 쌓으려고 높이를 먼저 잰다
+    for who, text in quest.messages:                     # 쌓기 전에 말마다 차지하는 높이를 잰다
         lines = gfx.wrap(text, w - 140, 13, max_lines=4) if who != 'file' else [text]
-        shown.append((who, lines))
-    total = sum(len(ls) * 20 + 22 for who, ls in shown)
-    y = min(top - 70, b + 64 + total)
-    for who, lines in shown:
+        shown.append((who, lines, 66 if who == 'file' else len(lines) * 20 + 22))
+    # 대화 칸: 머리 아래 ~ 입력란 위. 넘치면 맨 아래(최신)가 보이게 붙이고, 휠로 위(지난 말)를 본다
+    a_top, a_bot = top - 60, b + 56
+    area = a_top - a_bot
+    total = sum(sh for _, _, sh in shown) + 10
+    app.chat_max = max(0, total - area)
+    app.chat_scroll = max(0, min(app.chat_max, getattr(app, 'chat_scroll', 0)))
+    y = (a_bot + total - app.chat_scroll if total > area else a_top) - 10
+    gfx.push_clip(l, a_bot, w, area)
+    for who, lines, sh in shown:
+        if y - sh > a_top or y < a_bot:                  # 대화 칸 밖: 그리지도 밟지도 않는다
+            y -= sh
+            continue
         bh = len(lines) * 20 + 12
         bw = max(gfx.text_width(s, 13) for s in lines) + 24
         if who == 'me':
@@ -241,7 +249,8 @@ def draw_chat(app, l, b, w, h):
             gfx.icon('vscode', 32, x + 10, y - 46)
             gfx.text(lines[0], x + 52, y - 20, 13, BLACK, FONT_BOLD)
             gfx.text('저장됨 · 바탕 화면', x + 52, y - 40, 11, (130, 130, 130))
-            app.steps.append((x, x + bw, y))
+            if y <= a_top:
+                app.steps.append((x, x + bw, y))
             y -= 66
             continue
         else:
@@ -250,9 +259,16 @@ def draw_chat(app, l, b, w, h):
             gfx.round_rect(x, y - bh, bw, bh, 8, WHITE)
         for i, s in enumerate(lines):
             gfx.text(s, x + 12, y - 16 - i * 20, 13, BLACK)
-        app.steps.append((x, x + bw, y))                  # 말풍선 윗면은 발판
-        uiblocks.add('bubble:%d' % len(app.steps), x, y - bh, bw, bh)
+        if y <= a_top:                                   # 말풍선 윗면은 발판 (윗면이 보일 때만)
+            app.steps.append((x, x + bw, y))
+            if y - bh >= a_bot:
+                uiblocks.add('bubble:%d' % len(app.steps), x, y - bh, bw, bh)
         y -= bh + 10
+    gfx.pop_clip()
+    if app.chat_max > 0:                                 # 스크롤 막대: 지금 보이는 자리
+        bar_h = max(30, area * area / total)
+        k = app.chat_scroll / app.chat_max               # 0 = 맨 아래
+        gfx.fill(l + w - 7, a_bot + (area - bar_h) * k, 4, bar_h, (120, 140, 160, 160))
     gfx.fill(l, b, w, 52, WHITE)
     gfx.text('파일을 끌어다 놓으면 보낼 수 있습니다', l + 16, b + 26, 12, (160, 160, 160))
     gfx.round_rect(l + w - 70, b + 10, 56, 32, 6, KAKAO_YELLOW)

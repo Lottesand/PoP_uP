@@ -385,6 +385,13 @@ class Kakao(App):
     def platforms(self):
         return self.steps                       # 말풍선 윗면
 
+    chat_scroll = 0                             # 대화를 위로 올린 만큼 (0 = 맨 아래, 최신 말)
+    chat_max = 0
+
+    def wheel(self, dy):
+        """휠을 올리면 지난 말을 본다 (끝은 그릴 때 맞춘다)"""
+        self.chat_scroll = max(0, min(self.chat_max, self.chat_scroll + dy * 60))
+
     def accept_file(self, node):
         """파일을 대화창에 끌어다 놓으면 보낸다"""
         import messenger
