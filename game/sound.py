@@ -1,4 +1,4 @@
-# 소리: assets/sounds/*.wav (tools/make_sounds.py가 만든다). 크기 = 마스터 음량 x (시스템 | 게임) 음량.
+# 소리: assets/sounds/*.wav (tools/make_sounds.py가 만든다. 시스템 소리는 C:\Windows\Media의 진짜 윈도우 소리). 크기 = 마스터 음량 x (시스템 | 게임) 음량.
 # init()을 부르기 전(테스트)이나 스피커가 없을 때는 조용히 아무 일도 하지 않는다.
 import os
 import time
@@ -9,9 +9,13 @@ from pico2d import load_wav
 import settings
 from config import ASSETS
 
-SYSTEM = ('startup', 'shutdown', 'notify', 'error', 'ding', 'click', 'usb')
-GAME = ('poke', 'hit', 'heavy', 'hurt', 'jump', 'throw', 'boom', 'bsod', 'eat', 'grab', 'shoot', 'crack', 'dash', 'hum')
+SYSTEM = ('startup', 'shutdown', 'logoff', 'notify', 'error', 'beep', 'ding', 'click', 'usb', 'usb_out', 'recycle')
+GAME = ('poke', 'hit', 'heavy', 'hurt', 'jump', 'throw', 'boom', 'bsod', 'eat', 'grab', 'shoot', 'crack', 'dash', 'hum',
+        'swap', 'drop', 'zip', 'unzip', 'splash', 'pop', 'fire', 'ice', 'leaf', 'zap', 'roar', 'clear')
+MUSIC_GAIN = {'bgm_calm': 0.9, 'bgm_boss': 0.45}      # 배경음악 크기 (효과음보다 작게)
 _wavs = {}
+_music = {}
+now_playing = None              # 지금 흐르는 배경음악 이름 (테스트도 본다)
 _last = {}
 played = []                     # 최근에 낸 소리 이름들 (테스트용)
 
@@ -23,6 +27,10 @@ def init():
         path = os.path.join(ASSETS, 'sounds', name + '.wav')
         if os.path.exists(path):
             _wavs[name] = load_wav(path)
+    for name in MUSIC_GAIN:
+        path = os.path.join(ASSETS, 'sounds', name + '.wav')
+        if os.path.exists(path):
+            _music[name] = p2.load_music(path)
     p2.Mix_AllocateChannels(24)
     apply()
     settings.listeners.append(changed)
@@ -30,7 +38,9 @@ def init():
 
 def close():
     """창을 닫기 전에 소리 데이터를 놓는다"""
+    music(None)
     _wavs.clear()
+    _music.clear()
 
 
 def changed(key):
@@ -48,6 +58,24 @@ def level(kind='game'):
 def apply():
     for name, wav in _wavs.items():
         wav.set_volume(int(round(128 * level('system' if name in SYSTEM else 'game'))))
+    m = _music.get(now_playing)
+    if m is not None:
+        m.set_volume(int(round(128 * level('game') * MUSIC_GAIN[now_playing])))
+
+
+def music(name):
+    """배경음악을 name으로 바꾼다 (None이면 멈춘다). 같은 곡이면 그대로 둔다"""
+    global now_playing
+    if name == now_playing:
+        return
+    old = _music.get(now_playing)
+    now_playing = name
+    if old is not None:
+        old.stop()
+    m = _music.get(name)
+    if m is not None:
+        m.repeat_play()
+        apply()
 
 
 def play(name):

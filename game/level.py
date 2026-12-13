@@ -191,6 +191,8 @@ class Section:
 
     def report(self, game, title, *lines):
         import apps
+        import sound
+        sound.play('clear')
         m, s = divmod(int(self.time), 60)
         game.wm.open(apps.MessageBox(title, list(lines) + ['걸린 시간 %d분 %02d초 · 블루스크린 %d번' % (m, s, self.deaths)],
                                      'info'))

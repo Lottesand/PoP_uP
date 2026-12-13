@@ -86,7 +86,7 @@ def init():
 
 
 def finish():
-    pass
+    sound.music(None)
 
 
 def pause():
@@ -99,6 +99,7 @@ def pause():
     desktop.press, desktop.dragging, desktop.band = None, False, None
     win_down = cursor_hidden = False
     show_cursor()
+    sound.music(None)                       # 잠금 · 절전 · 블루스크린 동안은 음악도 멈춘다
 
 
 def resume():
@@ -308,7 +309,7 @@ def paint_click(mx, my):
     e = player.weapon.element
     paintbucket.set_paint(win, None if paintbucket.paint_of(win) == e else e)
     effects.append(paintbucket.Splash(win, mx, my, paintbucket.COLOR[e]))
-    sound.play('throw')
+    sound.play('splash')
 
 
 def blocked_click(mx, my):
@@ -418,15 +419,17 @@ def key_down(key):
     elif key in (SDLK_LSHIFT, SDLK_RSHIFT):
         switch_mode()
     elif key == SDLK_e:
-        player.drop_weapon()
+        if player.drop_weapon():
+            sound.play('drop')
     elif key == SDLK_r:
-        player.swap_pocket()
+        if player.swap_pocket():
+            sound.play('swap')
     elif key == SDLK_z:
         if player.toggle_zip():
             px, py = player.center()
             effects.append(Ring(player.win if player.inside else player.layer, px, py, 50, (240, 190, 40),
                                 clip=player.inside))
-            sound.play('eat' if player.zipped else 'throw')
+            sound.play('zip' if player.zipped else 'unzip')
     elif key == SDLK_q:
         held = player.held
         if player.eat():
@@ -612,6 +615,7 @@ def handle_events():
 
 def update():
     global cursor_hidden, dead_t, hitstop, shake_t, idle_t
+    sound.music('bgm_boss' if visible_boss() is not None else 'bgm_calm')
     if snip.active():
         if cursor_hidden:
             cursor_hidden = False
@@ -1011,6 +1015,7 @@ def update_world(dt):
     for d in bullets + effects:
         d.update(dt, game)
     fight()
+    monster_sounds()
     monsters[:] = [m for m in monsters if not m.dead]
     bullets[:] = [d for d in bullets if not d.dead]
     effects[:] = [e for e in effects if not e.dead]
@@ -1069,9 +1074,27 @@ def draw_scene():
         draw_crosshair(*mouse)
 
 
+def visible_boss():
+    """보이는 창에 있는 살아 있는 보스 (없으면 None)"""
+    return next((m for m in monsters if getattr(m, 'boss', False) and m.win is not None and not m.dead), None)
+
+
+def monster_sounds():
+    """잡몹이 쓰러지면 '뽁', 보스가 처음 보이는 창에 나타나면 포효"""
+    for m in monsters:
+        if m.win is None:
+            continue
+        if m.dead:
+            if not getattr(m, 'boss', False):
+                sound.play('pop')
+        elif getattr(m, 'boss', False) and not getattr(m, 'roared', False):
+            m.roared = True
+            sound.play('roar')
+
+
 def draw_boss_bar():
     """보스가 보이는 창에 있으면 화면 위쪽 가운데에 이름과 큰 HP 막대"""
-    boss = next((m for m in monsters if getattr(m, 'boss', False) and m.win is not None and not m.dead), None)
+    boss = visible_boss()
     if boss is None:
         return
     w, l, y = 720, (W - 720) // 2, H - 64

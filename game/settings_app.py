@@ -87,7 +87,7 @@ class Settings(App):
 
     def mouse_up(self, mx, my):
         if self.hot.drag and self.page == 'sound':
-            sound.play('ding')
+            sound.play('beep')                 # 음량을 놓으면 윈도우 기본 경고음으로 크기를 들려준다
         self.hot.release()
 
     def wheel(self, dy):

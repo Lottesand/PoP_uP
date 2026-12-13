@@ -253,8 +253,10 @@ class Explorer(App):
         return False
 
     def empty_trash(self):
+        import sound
         for node in list(self.node.children):
             fs.delete(node)
+        sound.play('recycle')
 
     # ---------------------------------------------------------------- 그리기
     def ribbon_tabs(self):

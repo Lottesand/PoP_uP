@@ -200,7 +200,7 @@ class Quest:
             self.unlocked = True
             import player
             player.Pointer.can_zip = True
-            sound.play('startup')
+            sound.play('clear')
 
 
 def usb_drive():

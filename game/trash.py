@@ -217,7 +217,7 @@ class Palette(Monster):
             pb.set_paint(self.win, self.warn)
             x, y = self.center()
             game.effects.append(pb.Splash(self.win, x, y, pb.COLOR[self.warn]))
-            sound.play('throw')
+            sound.play('splash')
             self.warn = None
             lo, hi = (2.5, 5.0) if self.phase == 1 else (1.2, 3.0)
             self.recolor_t = random.uniform(lo, hi)     # 여러 빈도로 제멋대로

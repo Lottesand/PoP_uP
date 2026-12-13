@@ -347,6 +347,7 @@ class Quest:
                 toast.show('USB 대용량 저장 장치', '포인터가 너무 커서 USB로 옮길 수 없습니다.', 'Z 키로 압축하세요.', icon='usb')
                 return
             self.phase = 'done'
+            sound.play('usb_out')
             game.taskbar.usb_locked = False
             power_mode.start('ending')
 

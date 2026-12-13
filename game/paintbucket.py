@@ -370,5 +370,5 @@ def ranged(player, mx, my, game):
         shots = [PaintShot(hx, hy, a + d, player.win, e, base, game) for d in (-0.1, 0, 0.1)]
     else:
         shots = [PaintShot(hx, hy, a, player.win, e, base, game)]
-    sound.play({'fire': 'dash', 'ice': 'shoot', 'leaf': 'throw', 'shock': 'crack', 'heavy': 'throw'}[e])
+    sound.play({'fire': 'fire', 'ice': 'ice', 'leaf': 'leaf', 'shock': 'zap', 'heavy': 'throw'}[e])
     return shots

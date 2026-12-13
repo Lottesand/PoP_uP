@@ -91,7 +91,7 @@ class Volume(Panel):
 
     def mouse_up(self):
         if self.hot.drag:
-            sound.play('ding')          # 슬라이더를 놓으면 지금 크기로 한 번 들려준다
+            sound.play('beep')          # 슬라이더를 놓으면 지금 크기로 한 번 들려준다 (윈도우 기본 경고음)
         self.hot.release()
 
 

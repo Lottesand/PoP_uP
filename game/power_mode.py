@@ -44,6 +44,8 @@ def init():
     t, ending = 0.0, None
     if kind in ('shutdown', 'restart', 'ending'):
         sound.play('shutdown')
+    elif kind == 'signout':
+        sound.play('logoff')
 
 
 def finish():
