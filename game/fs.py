@@ -149,6 +149,35 @@ def _txt(name, *lines):
     return Node(name, FILE, lines=lines)
 
 
+# 바탕 화면의 탈출 계획.txt: 구간 순서대로 할 일 + 살짝의 힌트 (포인터가 직접 쓴 메모)
+ESCAPE_PLAN = (
+    '1. 바탕화면에서 나가는 길 찾기',
+    '   - 창은 끌어다 놓으면 발판이 된다',
+    '   - Shift를 켜면 창이 벽이 되고, 창 안으로도 들어갈 수 있다',
+    '2. 인터넷 차단기 끄기',
+    '   - 문서 폴더 어딘가, 숨겨진 곳에 있다고 했는데...',
+    '   - 차단기 로그 속 버그를 다 잡으면 [켜기]를 밟을 수 있다',
+    '3. Chrome에서 %appdata% 권한 얻기',
+    '   - 인터넷이 되면 Chrome부터. 구글 검색창이 수상하다',
+    '   - 공룡은 착지한 직후가 기회',
+    '4. AppData 가장 깊은 곳 정리하고 휴지통 열기',
+    '   - Local > Temp에서 뭔가 파일을 삼키고 있다',
+    '   - 빨려 들어갈 땐 스크롤바를 붙잡고 버티기',
+    '5. 휴지통 뒤져서 USB 열기',
+    '   - 버려진 그림판 도구를 되살려 보자',
+    '   - 하얀 바탕에선 안 보이는 폴더가 있다',
+    '6. 나를 압축하는 방법 알아내기',
+    '   - USB 안의 설계도를 PC 주인에게 보내 보자 (카카오톡)',
+    '   - 받은 코드는 VS Code에서. 버그 줄은 쏴서 고친다',
+    '7. USB로 나가기',
+    '   - 작업 표시줄 USB 아이콘 → 안전하게 제거',
+    '   - CMD가 날뛰면 차단기부터 다시 끄기',
+    '   - 압축(Z)한 채로 나가야 USB에 들어간다',
+    '',
+    '막히면 오른쪽 아래 알림 센터를 다시 보자.',
+    '- 포인터',
+)
+
 BREAKER = Node('인터넷 차단기.exe', FILE, icon='exe')   # 구간 1 목표: 실행해서 로그 속 버그를 잡고 [켜기]
 DOCUMENTS = Node('문서', children=[
     Node('과제', children=[_txt('2D게임프로그래밍 기획서.txt', 'PoP_uP 기획서 초안'),
@@ -191,8 +220,7 @@ QUICK_ACCESS = Node('바로 가기', QUICK, children=[Node(n.name, LINK, target=
                                                 for n in (DESKTOP_FOLDER, DOWNLOADS, DOCUMENTS, PICTURES)])
 
 for _n in (Node('내 PC', LINK, target=ROOT), Node('휴지통', LINK, target=TRASH), Node('문서', LINK, target=DOCUMENTS),
-           _txt('탈출 계획.txt', '1. 바탕화면에서 나가는 길 찾기', '2. 인터넷 차단기 끄기', '3. %appdata% 권한 얻기',
-                '4. 휴지통 열기', '5. 나를 압축해서 USB로 내보내기', '', '- 포인터'),
+           _txt('탈출 계획.txt', *ESCAPE_PLAN),
            Node('Chrome', APP, icon='browser', app='browser'), Node('그림판', APP, icon='paint', app='paint'),
            Node('Visual Studio Code', APP, icon='vscode', app='vscode'),
            Node('카카오톡', APP, icon='kakao', app='kakao'),

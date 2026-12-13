@@ -127,6 +127,8 @@ class Notepad(App):
         self.box = textbox.TextBox(self, list(node.lines) if node else [''], multiline=True, on_save=self.save)
         self.area = (0, 0, 0, 0)
         self.first = 0                 # 맨 위에 보이는 줄
+        n = len(self.box.lines)        # 긴 메모(탈출 계획 등)는 처음부터 다 보이게 창을 키운다 (최대 700)
+        self.size = (self.size[0], max(self.size[1], min(700, TITLE_H + 46 + self.LINE_H * n + 8)))
 
     @property
     def title(self):
